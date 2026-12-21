@@ -119,6 +119,26 @@ The reverse mapping must be implemented as a paired change: index 3 → row 0; i
 No Settings APK modification, re-signing, or installation has been performed. Changing DEX invalidates the APK's existing signature; signing with an unrelated key is not equivalent to the ROM's platform certificate and may fail package/shared-UID signature checks or affect privileged behavior. Do not replace the live system APK or add this change to the main Magisk module yet. Prefer a reversible runtime-hook proof of concept (for example, an LSPosed module scoped only to com.android.settings) if the required framework is already available and compatible; confirm exact method signatures and a recovery path before enabling it.
 The captured dumpsys package com.android.settings output confirms BLUETOOTH_CONNECT and BLUETOOTH_PRIVILEGED are granted to the system Settings package (granted=true). The shell_permissions.txt lookup failed because findstr could not open that file; this provides no evidence about shell permissions. A separate pm check-permission command is not available in this Android 13 shell. These findings do not establish that a normal third-party app or shell can call the privileged API.
 
+### Review of existing public projects and LSPosed approach
+
+A public search found **ExtA2DP**, an LSPosed module focused on adding A2DP codecs:
+
+- Its README identifies it as an LSPosed codec-extension module and lists "Fix codec quality selection" as an outstanding TODO.
+- Its Android 13 line ends at v2.3.0. Release v2.2.5 mentions a fix for empty codec-selection and bitrate menus in its SettingsUI module, but this is not documented as the row-position-to-LHDC-index correction described above.
+- Release v2.1.1 changes LHDC V5 adaptive-bitrate tables (including the 48 kHz values 256, 320, 400, 400, 500, 500, 900). That changes adaptive encoder bitrate selection, not the OEM Settings controller's fixed-mode mapping.
+
+No public ready-made module was found that documents the exact paired fix for this ROM's Settings controller. ExtA2DP is not a drop-in fix for this device-specific issue and should not be installed as a substitute.
+
+The target LSPosed v2.2.3 (build 7982, released 2026-12-18) supports both legacy Xposed modules and modern libxposed API modules. The optional add-on source is therefore implemented using the legacy Xposed API 82 entry point to retain compatibility with older LSPosed releases as well. Official references: [ExtA2DP README](https://github.com/anonymix007/ExtA2DP), [ExtA2DP releases](https://github.com/anonymix007/ExtA2DP/releases), [LSPosed README and compatibility](https://github.com/LSPosed/LSPosed#readme).
+
+#### Optional LSPosed proof of concept
+
+Source is located in `optional-lsposed/lhdc-bitrate-fix/`. It defines a regular Android APK module (not a Magisk ZIP), scoped only to `com.android.settings`. It hooks the ConfigStore setter for the forward mapping and the controller's current-index reader for the reverse mapping. The table is [3,5,6,7,9]. Old positional values 0–2 are retained as display aliases so settings saved by the unpatched controller do not suddenly display as Auto.
+
+The add-on is source-only and experimental at this stage: it has not been built, installed, or tested on the phone. The normal activation path is install APK → enable module in LSPosed Manager → confirm Settings-only scope → force-stop Settings or reboot. Scope metadata recommends Settings but does not silently enable the module.
+
+The main Magisk installer will not edit the LSPosed Manager database, force-enable modules, or install the add-on silently. There is no documented stable public switch for toggling a third-party module on from `customize.sh`. Publish a separately signed APK release asset after build and device validation; keep the base Magisk package independent.
+
 ## Why no forced-bitrate service is included
 
 The encoder library exposes bitrate-related functions, but the setter requires a live encoder handle. Its lifecycle and the correct call path in this vendor build have not been verified. Guessing a handle or patching a configuration field could break Bluetooth or desynchronize the phone and headset.
