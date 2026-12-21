@@ -102,11 +102,11 @@ The Android 13 Settings APK was examined statically; its original SHA-256 is rec
 
 The forward bug is in the preference controller: findIndexOfValue() returns a row position, but the code treats that position as the codec quality index. The reverse reader also clamps all raw indices above 4 to the final row. ConfigStore is a pass-through and should remain unchanged.
 
-Before coding the mapping, resolve the second-row label discrepancy recorded in RESEARCH.md. The extracted titles array says 320 kbit/s, while the reviewed programmatic displayPreference() path appears to format 400 kbit/s. If the live row is 320, use row-to-index [3,4,6,7,9]; if it is 400, use [3,5,6,7,9]. The inverse reader should map 3→row 0, 4/5→row 1, 6→row 2, 7→row 3, and 9→row 4, with unknown values falling back to the preference default.
+The live second row was confirmed as 400 kbit/s. Use the fixed row-to-index mapping [3,5,6,7,9]. The inverse reader maps 3→row 0, 5→row 1, 6→row 2, 7→row 3, and 9→row 4, with unknown values falling back to the preference default.
 
 The implementation must change both writeConfigurationValues() and getCurrentA2dpSettingIndex() as a pair. Do not change ConfigStore, the entryValues resource array, codec fields 2–4, offload properties, or encoder internals for this fix.
 
-Deployment is not solved: the modified Settings APK would lose its original platform signature unless signed with the ROM's trusted key. No APK has been modified, re-signed, installed, or added to the Magisk module. Do not replace the live system Settings APK until a safe delivery and rollback method has been established. Runtime validation must compare the selected menu row, codecSpecific1 request, Bluetooth readback, and the encoder's actual quality mode/bitrate.
+Deployment is not solved: changing DEX invalidates the APK signature; re-signing with another key is not equivalent to the ROM's platform certificate and may fail package/shared-UID verification or alter privileged behavior. No APK has been modified, re-signed, installed, or added to the Magisk module. Do not replace the live system Settings APK. Prefer a reversible runtime-hook proof of concept, scoped only to com.android.settings, if the required framework is already installed and confirmed compatible. Runtime validation must compare the selected menu row, codecSpecific1 request, Bluetooth readback, and the encoder's actual quality mode/bitrate.
 
 ## Sources
 
