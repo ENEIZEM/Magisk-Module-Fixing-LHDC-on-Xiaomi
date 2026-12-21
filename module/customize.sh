@@ -41,31 +41,42 @@ ARM32_PATCH_SHA="a3bc3adb4f7c17917638a3cf4d12a352489fa9c08fd7389b2783c02e435d2df
 ARM64_ORIG_SHA="4fb92ba550d1287224a489ddc89ffa27f8000cb883eb2358c7d09376c64a3734"
 ARM64_PATCH_SHA="6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14"
 sha256_of() { sha256sum "$1" 2>/dev/null | awk '{print $1}'; }
-find_original() {
-  expected="$1"; shift
+find_supported() {
+  expected_original="$1"
+  expected_patched="$2"
+  shift 2
   for candidate in "$@"; do
     [ -s "$candidate" ] || continue
     actual="$(sha256_of "$candidate")"
-    if [ "$actual" = "$expected" ]; then printf '%s\n' "$candidate"; return 0; fi
+    if [ "$actual" = "$expected_original" ] || [ "$actual" = "$expected_patched" ]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
   done
   return 1
 }
 set -- /vendor/lib/libbluetooth_qti.so /system/vendor/lib/libbluetooth_qti.so /odm/lib/libbluetooth_qti.so /product/lib/libbluetooth_qti.so /system_ext/lib/libbluetooth_qti.so /system/lib/libbluetooth_qti.so
-SRC32="$(find_original "$ARM32_ORIG_SHA" "$@")" \
-  || fail "Не найдена нетронутая ARM32 libbluetooth_qti.so с ожидаемым SHA-256. Никакие библиотеки не изменены." "Could not find an untouched ARM32 libbluetooth_qti.so with the expected SHA-256. No libraries were changed."
+SRC32="$(find_supported "$ARM32_ORIG_SHA" "$ARM32_PATCH_SHA" "$@")" \
+  || fail "Не найдена ARM32 libbluetooth_qti.so с одним из известных SHA-256. Никакие библиотеки не изменены." "Could not find an ARM32 libbluetooth_qti.so with a known SHA-256. No libraries were changed."
 set -- /vendor/lib64/libbluetooth_qti.so /system/vendor/lib64/libbluetooth_qti.so /odm/lib64/libbluetooth_qti.so /product/lib64/libbluetooth_qti.so /system_ext/lib64/libbluetooth_qti.so /system/lib64/libbluetooth_qti.so
-SRC64="$(find_original "$ARM64_ORIG_SHA" "$@")" \
-  || fail "Не найдена нетронутая ARM64 libbluetooth_qti.so с ожидаемым SHA-256. Никакие библиотеки не изменены." "Could not find an untouched ARM64 libbluetooth_qti.so with the expected SHA-256. No libraries were changed."
+SRC64="$(find_supported "$ARM64_ORIG_SHA" "$ARM64_PATCH_SHA" "$@")" \
+  || fail "Не найдена ARM64 libbluetooth_qti.so с одним из известных SHA-256. Никакие библиотеки не изменены." "Could not find an ARM64 libbluetooth_qti.so with a known SHA-256. No libraries were changed."
 LIB32="$MODPATH/system/system_ext/lib/libbluetooth_qti.so"
 LIB64="$MODPATH/system/system_ext/lib64/libbluetooth_qti.so"
 mkdir -p "$(dirname "$LIB32")" "$(dirname "$LIB64")" \
   || fail "Не удалось создать каталоги библиотек" "Could not create library overlay directories"
 cp "$SRC32" "$LIB32" || fail "Не удалось скопировать ARM32 библиотеку" "Could not copy the ARM32 library"
 cp "$SRC64" "$LIB64" || fail "Не удалось скопировать ARM64 библиотеку" "Could not copy the ARM64 library"
-printf '\001\040\000\277\000\277' | dd of="$LIB32" bs=1 seek=$((0x2EB9C2)) conv=notrunc 2>/dev/null \
-  || fail "Не удалось применить ARM32 whitelist-патч" "Could not apply the ARM32 whitelist patch"
-printf '\040\000\200\122' | dd of="$LIB64" bs=1 seek=$((0x48E228)) conv=notrunc 2>/dev/null \
-  || fail "Не удалось применить ARM64 whitelist-патч" "Could not apply the ARM64 whitelist patch"
+# Apply a patch only if the located copy is still original. If an older module
+# already exposes the exact patched hash, reuse that verified result.
+if [ "$(sha256_of "$LIB32")" = "$ARM32_ORIG_SHA" ]; then
+  printf '\001\040\000\277\000\277' | dd of="$LIB32" bs=1 seek=$((0x2EB9C2)) conv=notrunc 2>/dev/null \
+    || fail "Не удалось применить ARM32 whitelist-патч" "Could not apply the ARM32 whitelist patch"
+fi
+if [ "$(sha256_of "$LIB64")" = "$ARM64_ORIG_SHA" ]; then
+  printf '\040\000\200\122' | dd of="$LIB64" bs=1 seek=$((0x48E228)) conv=notrunc 2>/dev/null \
+    || fail "Не удалось применить ARM64 whitelist-патч" "Could not apply the ARM64 whitelist patch"
+fi
 [ "$(sha256_of "$LIB32")" = "$ARM32_PATCH_SHA" ] \
   || fail "Итоговый SHA-256 ARM32 не совпал; установка остановлена" "ARM32 patched SHA-256 mismatch; installation stopped"
 [ "$(sha256_of "$LIB64")" = "$ARM64_PATCH_SHA" ] \

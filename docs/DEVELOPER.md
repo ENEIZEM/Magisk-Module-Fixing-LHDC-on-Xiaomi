@@ -73,7 +73,7 @@ The patcher refuses files with unknown source hashes, checks bounds and verifies
 
 ### Rebuild
 
-The installable ZIP does not bundle proprietary Qualcomm libraries. At installation, `customize.sh` searches the standard vendor/system library paths for untouched ARM32 and ARM64 `libbluetooth_qti.so` files, accepts them only when their SHA-256 hashes match the tested originals, applies the two fixed instruction changes, and verifies the patched hashes before continuing.
+The installable ZIP does not bundle proprietary Qualcomm libraries. At installation, `customize.sh` searches standard vendor/system paths for either the tested original or the exact already-patched ARM32/ARM64 `libbluetooth_qti.so`. It patches only original files, reuses an already-patched file only when its output SHA-256 matches exactly, and rejects unknown binaries.
 
 To build the ZIP from source:
 

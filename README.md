@@ -68,7 +68,7 @@ Disable this module in Magisk and reboot. The feature XML, patched libraries and
 - [Porting checklist](docs/PORTING.md)
 - [Custom project license](LICENSE)
 
-The proprietary Qualcomm libraries are not distributed. During installation, the module locates the untouched ARM32/ARM64 libraries on the phone by their exact source SHA-256, applies the byte patches into systemless overlays, and verifies the resulting hashes. If no exact match is found, the installer aborts instead of applying an unknown binary patch. See the developer notes before attempting a port.
+The proprietary Qualcomm libraries are not distributed. During installation, the module locates either the exact original or an already-patched ARM32/ARM64 copy by SHA-256. It applies the byte patch only to original files, verifies both resulting hashes and aborts on unknown binaries. This also allows the installer to reuse the verified library overlays from the older standalone whitelist module. See the developer notes before attempting a port.
 
 ## Updates
 

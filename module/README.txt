@@ -9,7 +9,7 @@ TARGET
 
 THREE FIXES
 1. Systemless Xiaomi feature flag: /product/etc/device_features/sweet.xml, support_lhdc=false -> true. support_lhdc_offload is not changed.
-2. ARM32 and ARM64 Qualcomm libbluetooth_qti.so whitelist patch. The installer locates the untouched libraries on the device, verifies exact input SHA-256 hashes, patches the known instructions, then verifies output hashes. Unknown libraries are rejected.
+2. ARM32 and ARM64 Qualcomm libbluetooth_qti.so whitelist patch. The installer locates either the exact original or an already-patched library on the device by SHA-256. It patches only original inputs, verifies the final hashes and rejects unknown binaries.
 3. Systemless QTI A2DP audio-policy correction: removes the unloadable legacy a2dp module and duplicate primary A2DP output ports/routes, then includes the existing vendor bluetooth_qti policy.
 
 The package does not contain Qualcomm proprietary libraries. The patches are generated from the matching libraries already on the target phone. No physical /vendor file or VINTF entry is modified. The module does not change Bluetooth A2DP hardware-offload settings or bitrate properties.
