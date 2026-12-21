@@ -1,3 +1,5 @@
+**Languages**: [English](RESEARCH.md) | [Русский](RESEARCH.ru.md)
+
 # Research log: LHDC V5 on Redmi Note 12 Pro 4G (sweet)
 
 ## 1. Scope and target
@@ -87,7 +89,7 @@ The upstream LHDC V5 encoder quality-index mapping used for interpreting the dum
 | 0x8006 | 6 | MID | 500 kbit/s |
 | 0x8007 | 7 | HIGH | 900 kbit/s |
 | 0x8008 | 8 | HIGH1 | 1000 kbit/s |
-| 0x800D | 13 | AUTO/adaptive | adaptive, not a fixed target |
+| 0x8009 | 9 | AUTO/adaptive | adaptive, not a fixed target |
 
 This mapping is useful for interpreting the codec-specific field, but the phone's own A2DP encoder status remains the runtime confirmation. An index alone should not be treated as proof of transmitted bitrate.
 
@@ -103,7 +105,7 @@ In the earlier after900 snapshot, codec priority was 1000000. That is a codec-pr
 
 The screenshots clarified the exact visible options, but none of the previously inspected runtime states showed both codecSpecific1=0x8007 and the encoder reporting HIGH / 900000. Therefore a working 900-kbit/s session was not established. The reason the UI request was not reflected remains unresolved: the UI may not be issuing the preference expected by the vendor stack, a reconnect may restore the negotiated default, the peer/stack may clamp the setting, or the vendor encoder may limit selectable modes. Do not patch 0x8007 into memory or a file without confirming the supported API and response; doing so could leave the phone and headset with inconsistent expectations.
 
-The separate investigation of the newer lhdc_900_apply.txt and lhdc_900_now.txt files is intentionally tracked after this initial documentation snapshot. Update this section with their measured values only after analysing the complete captures.
+The newest lhdc_900_apply.txt and lhdc_900_now.txt captures are analysed in section 11 below.
 
 ## 6. Offload-property experiment
 
@@ -113,7 +115,7 @@ A third, experimental module named lhdc_flag_test ran:
 resetprop -n -p persist.bluetooth.a2dp_offload.disabled true
 ~~~
 
-and logged the property before/after. There was no evidence that this made LHDC use hardware offload or increased the bitrate. The behavior was preserved in the unified module only as an opt-in experiment with offload_flag_test.conf defaulting to 0. It is not part of the verified compatibility fix and may affect other codecs.
+and logged the property before/after. There was no evidence that this made LHDC use hardware offload or increased the bitrate. That experiment was later removed from the normal module: it changed A2dpOffloadEnabled to false and broke music routing to the headset. The property is not changed by the current module.
 
 ## 7. Diagnostic commands used
 
@@ -192,3 +194,56 @@ For a new device, follow [PORTING.md](PORTING.md) and [DEVELOPER.md](DEVELOPER.m
 ## 10. Provenance and completeness
 
 This research log is reconstructed from the diagnostic files that were available in the conversation, the two original module ZIPs supplied by the device owner, the captured settings screenshots, and the technical findings preserved in the discussion. The large initial conversation export mentioned by the owner was not present in the current file set or in this repository when these notes were written. This is a technical summary, not a verbatim transcript. Append later measurements and PR revisions as new evidence becomes available.
+
+
+## 11. Additional findings restored from the original investigation
+
+### The feature flag was necessary, but it was not the final fix
+
+The first diagnostic search found the LHDC runtime libraries:
+
+~~~sh
+adb shell su -c "find /vendor /odm /system /product -iname '*lhdc*' 2>/dev/null"
+~~~
+
+The actual XML was found under `/product/etc/device_features/sweet.xml`, not vendor. Its `support_lhdc` value was false. A grep for both `support_lhdc` and `support_lhdc_offload` found only `support_lhdc=false`; the latter key was absent. After the systemless feature-flag test, the local codec list grew to include V5, V1, V3 and V2, but the selectable list for Enco X3s still contained only SBC/AAC. That is why the whitelist patch was the next necessary fix.
+
+### Why the HCI result mattered
+
+The HCI response for the headset's LHDC endpoint was:
+
+~~~text
+00 FF 3A 05 00 00 35 4C 30 16 11 40 00
+~~~
+
+The important fields were vendor ID `0x0000053A`, codec ID `0x4C35` and version `0x11`. The headset offered LHDC V5 and the phone queried its endpoint. The earlier phone trace then configured SBC and AAC, without an LHDC `SET_CONFIGURATION`. This directed attention away from HeyMelody and toward the handset's codec parsing/allowlist.
+
+### NLSound and HeyMelody conclusions
+
+The inspected NLSound Vendor Hi-Fi step affected `support_lhdc_offload`, not the missing/false `support_lhdc` feature registration. The code only adjusted an existing `a2dp_lhdc` port if present; it did not create one. Its generic Bluetooth improvements were unrelated to enabling LHDC V5 on this exact device. HeyMelody's region and Golden Sound scan did not alter codec negotiation. These approaches were not included in the tested module.
+
+### The two A2DP controls must stay distinct
+
+The Developer options item to disable Bluetooth A2DP hardware offload did not give us a useful LHDC result; an early Bluetooth dump continued to show `A2dpOffloadEnabled: true`. The separate Magisk property test `persist.bluetooth.a2dp_offload.disabled=true` did flip the general state to false, but it broke phone-to-headphone music routing. Restoring false recovered playback. Do not copy that property experiment into a module or interpret it as a prerequisite for LHDC software encoding.
+
+### Newest bitrate capture (21 December 2026)
+
+The latest `lhdc_900_now.txt` reported a playing, connected LHDC V5 session at 48 kHz / 24-bit / stereo, but the applied `mCodecSpecific1` was 32771 (`0x8003`) and the encoder reported `LOW_256` / `256000` bit/s. Codec priority was 1000000; that number is not the transmission bitrate. The dump also said `A2dpOffloadEnabled: true`.
+
+The paired `lhdc_900_apply.txt` contained repeated `LHDC not enabled in offload currently` messages and software encoder activity: a 20 ms encoder interval, 4 frames per iteration, PCM reads and emitted packets (for example 648-byte encoded packet output). It did not contain a logged `setCodecConfigPreference` call or a `0x8007` configuration. The paired dump and log therefore confirm active LHDC software encoding at 256 kbit/s, not a 900 kbit/s session.
+
+Earlier captures varied between `0x8003 / LOW_256 / 256000` and `0x8004 / LOW_320 / 320000`. No provided capture shows `0x8007` and `HIGH / 900000` together.
+
+### Why we did not add a bitrate-force service
+
+The encoder library exposes functions including `lhdcv5BT_set_bitrate` and `lhdcv5BT_get_bitrate`, and the stack contains references to `lhdcv5BT_get_handle`. The setter takes a live encoder handle and a quality index; the handle lifecycle and callable interface in this exact vendor build have not yet been verified. Calling it with a guessed pointer or patching a config field blindly could crash Bluetooth or leave the phone and headset with mismatched configurations.
+
+Android's `BluetoothA2dp.setCodecConfigPreference()` is a hidden/System API guarded by `BLUETOOTH_PRIVILEGED`. A regular third-party app or plain ADB shell is not automatically allowed to call it. The next step is to trace the Developer options preference through Android Settings → Bluetooth service → native codec config, and inspect where the selected 900 request becomes 256/320. Only then should a persistent bitrate policy be implemented.
+
+### Current state for context handoff
+
+- Fix 1: `support_lhdc=true` overlay — included in the main module.
+- Fix 2: Qualcomm ARM32/ARM64 whitelist patch — included.
+- Fix 3: corrected QTI AudioPolicy route — included; Bluetooth headphone sound works.
+- Fix 4: fixed bitrate — still unresolved; latest measurement 256 kbit/s, previous capture 320 kbit/s; no 900 kbit/s proof.
+- Old offload-property service and the early broken audio-policy ZIPs must remain disabled/unused.
