@@ -99,11 +99,14 @@ The APK's resources.arsc was successfully inspected with MT Manager's standard A
 
 Each array has five entries. The entryValues are identifiers used by the preference; findIndexOfValue() returns their row position. Editing these five resource integers alone cannot repair the bug because the Smali code uses the position rather than the entry's numeric content.
 
-There is one point to resolve before the final mapping is coded: the extracted titles array says 320 kbit/s for its second row, while the previously reviewed displayPreference() Smali appears to construct the second visible title with 400 as its format argument. This controller does not directly read the titles array in that path. Confirm the actual second label shown by the live Developer-options menu (or inspect the referenced R$string entries) before choosing the second row's forward value:
-- If the live second row is 320 kbit/s, map menu positions 0–4 to LHDC quality indices [3, 4, 6, 7, 9].
-- If the live second row is 400 kbit/s, map menu positions 0–4 to [3, 5, 6, 7, 9].
+The live Developer-options menu was confirmed to show **400 kbit/s** on its second row. The titles array transcription that said 320 was a user transcription mistake; the programmatic displayPreference() Smali is consistent with the live 400 label. The forward row-to-quality-index mapping for this ROM is therefore fixed as [3, 5, 6, 7, 9]:
+- 256 kbit/s → index 3 / 0x8003
+- 400 kbit/s → index 5 / 0x8005
+- 500/560 kbit/s → index 6 / 0x8006
+- 900 kbit/s → index 7 / 0x8007
+- Auto → index 9 / 0x8009
 
-The remaining rows are consistent: 256 → index 3, 500/560 → index 6, 900 → index 7, and Auto → index 9. The paired reverse mapping should map index 3 to row 0; index 4 or 5 to row 1 (both may be accepted as aliases for an existing saved value); index 6 to row 2; index 7 to row 3; and index 9 to row 4. Unknown values should use the controller's default row rather than blindly treating every value above 4 as Auto.
+The reverse mapping must be implemented as a paired change: index 3 → row 0; index 5 → row 1; index 6 → row 2; index 7 → row 3; index 9 → row 4. Unknown values should use the controller's default row; do not blindly treat every value above 4 as Auto.
 
 #### Required Settings-controller change (not implemented)
 
@@ -113,7 +116,7 @@ The remaining rows are consistent: 256 → index 3, 500/560 → index 6, 900 →
 4. Do not modify the values array as a substitute for the Smali change. Do not change codecSpecific2, codecSpecific3, codecSpecific4, codec priority, audio offload properties, vendor libraries, or the encoder handle.
 5. Keep the 900-kbit/s claim unverified until the request, Bluetooth readback, and encoder runtime status all agree.
 
-No Settings APK modification, re-signing, or installation has been performed. A modified system Settings APK would no longer carry the original platform signature unless it could be signed with the ROM's trusted key; the current evidence does not establish a safe deployment route. Do not replace the live system APK or add this change to the Magisk module yet.
+No Settings APK modification, re-signing, or installation has been performed. Changing DEX invalidates the APK's existing signature; signing with an unrelated key is not equivalent to the ROM's platform certificate and may fail package/shared-UID signature checks or affect privileged behavior. Do not replace the live system APK or add this change to the main Magisk module yet. Prefer a reversible runtime-hook proof of concept (for example, an LSPosed module scoped only to com.android.settings) if the required framework is already available and compatible; confirm exact method signatures and a recovery path before enabling it.
 The captured dumpsys package com.android.settings output confirms BLUETOOTH_CONNECT and BLUETOOTH_PRIVILEGED are granted to the system Settings package (granted=true). The shell_permissions.txt lookup failed because findstr could not open that file; this provides no evidence about shell permissions. A separate pm check-permission command is not available in this Android 13 shell. These findings do not establish that a normal third-party app or shell can call the privileged API.
 
 ## Why no forced-bitrate service is included
