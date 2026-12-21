@@ -78,11 +78,18 @@ The following mapping is used to interpret §codecSpecific1§. The active encode
 
 ### OEM Settings implementation
 
-The supplied system APK at `/system_ext/priv-app/Settings/Settings.apk` has SHA-256 `74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1`. Static DEX inspection located `BluetoothLHDCAudioQualityPreferenceController` in `classes2.dex`, alongside `BluetoothA2dpConfigStore`. The DEX contains the controller methods `writeConfigurationValues` and `getCurrentA2dpSettingIndex`, and codec-specific configuration accessors. This identifies the Xiaomi Settings controller and its config store as the next place to verify the menu-index conversion.
+The supplied system APK at `/system_ext/priv-app/Settings/Settings.apk` has SHA-256 `74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1`. Static DEX inspection of `classes2.dex` identified `BluetoothLHDCAudioQualityPreferenceController` and `BluetoothA2dpConfigStore`.
 
-The class names and method identifiers alone do not establish the exact mapping. The method bodies and the LHDC preference resource arrays must be checked in decoded smali before changing any code. Do not replace or re-sign the system Settings APK for this investigation. The original Settings UI already reaches the A2DP preference API, so preserve that caller path during testing.
+The decoded controller confirms the source of the observed 900-kbit/s mismatch:
 
-Android 13's AOSP `IBluetoothA2dp.aidl` declares `BLUETOOTH_CONNECT` for `setCodecConfigPreference`; vendor enforcement can differ, and a normal app should not be assumed to have the same access as Settings.
+- `displayPreference()` builds five rows in this order: 256, 400, 500/560, 900 kbit/s, and the final best/adaptive choice.
+- `writeConfigurationValues()` calls `findIndexOfValue()` and treats the returned **row position** (0–4) as the LHDC quality index, then ORs it with `0x8000`. Therefore the fourth row (900 kbit/s, position 3) is sent as `0x8003`. This matches the captured Bluetooth request and LOW_256 encoder state.
+- `BluetoothA2dpConfigStore.setLhdcSpecificValue()` stores that integer, and `createCodecConfig()` copies it unchanged into `BluetoothCodecConfig.Builder.setCodecSpecific1()` for LHDC codec types. There is no remapping in this config-store class.
+- `getCurrentA2dpSettingIndex()` reads the low byte of `codecSpecific1`, but clamps every value greater than 4 to menu row 4. Thus a future `0x8007` configuration would be displayed as the final menu row rather than the 900-kbit/s row.
+
+This establishes that the Settings controller's forward and reverse mappings are inconsistent with the LHDC quality-index table. The precise content and ordering of the `bluetooth_a2dp_codec_lhdc_playback_quality_values` and summaries arrays have not yet been read from `resources.arsc`; their resource IDs alone do not reveal their items. Inspect those arrays before preparing a change. No Settings APK modification or re-signing has been performed.
+
+Android 13 AOSP's `IBluetoothA2dp.aidl` annotates `setCodecConfigPreference` with both `BLUETOOTH_CONNECT` and `BLUETOOTH_PRIVILEGED`. The permission state on the target ROM still needs to be checked locally; do not assume a normal shell or third-party app can call the method.
 
 ## Why no forced-bitrate service is included
 
