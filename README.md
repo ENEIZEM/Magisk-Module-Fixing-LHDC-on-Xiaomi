@@ -52,7 +52,7 @@ Look for `codecName:LHDC V5`, `Current Codec: LHDC V5`, a non-zero handle for `b
 
 ### Developer options and bitrate
 
-Developer options show fixed LHDC quality choices and an adaptive option. Static inspection has identified a Settings mapping defect: the 900-kbit/s row is sent as codecSpecific1=0x8003, so Bluetooth selects LOW_256 / 256000 bit/s; encoder samples showed about 259–264 kbit/s. The paired Settings-controller correction is documented but not implemented or installed. A sustained 900-kbit/s stream is not confirmed. See Technical findings for the mapping and the unresolved second-row label.
+Developer options show fixed LHDC quality choices and an adaptive option. Static inspection has identified a Settings mapping defect: the 900-kbit/s row is sent as codecSpecific1=0x8003, so Bluetooth selects LOW_256 / 256000 bit/s; encoder samples showed about 259–264 kbit/s. The paired Settings-controller correction is documented but not implemented or installed. A sustained 900-kbit/s stream is not confirmed. See [Technical findings](docs/RESEARCH.md) for the mapping and unresolved second-row label.
 
 
 ### Rollback
