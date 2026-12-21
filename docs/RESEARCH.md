@@ -76,6 +76,14 @@ The following mapping is used to interpret §codecSpecific1§. The active encode
 
 §mCodecPriority=1000000§ is a priority value, not a bitrate. The meaning of §codecSpecific2=0xC000§ has not been independently established.
 
+### OEM Settings implementation
+
+The supplied system APK at `/system_ext/priv-app/Settings/Settings.apk` has SHA-256 `74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1`. Static DEX inspection located `BluetoothLHDCAudioQualityPreferenceController` in `classes2.dex`, alongside `BluetoothA2dpConfigStore`. The DEX contains the controller methods `writeConfigurationValues` and `getCurrentA2dpSettingIndex`, and codec-specific configuration accessors. This identifies the Xiaomi Settings controller and its config store as the next place to verify the menu-index conversion.
+
+The class names and method identifiers alone do not establish the exact mapping. The method bodies and the LHDC preference resource arrays must be checked in decoded smali before changing any code. Do not replace or re-sign the system Settings APK for this investigation. The original Settings UI already reaches the A2DP preference API, so preserve that caller path during testing.
+
+Android 13's AOSP `IBluetoothA2dp.aidl` declares `BLUETOOTH_CONNECT` for `setCodecConfigPreference`; vendor enforcement can differ, and a normal app should not be assumed to have the same access as Settings.
+
 ## Why no forced-bitrate service is included
 
 The encoder library exposes bitrate-related functions, but the setter requires a live encoder handle. Its lifecycle and the correct call path in this vendor build have not been verified. Guessing a handle or patching a configuration field could break Bluetooth or desynchronize the phone and headset.
