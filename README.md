@@ -53,7 +53,7 @@ Look for `codecName:LHDC V5`, `Current Codec: LHDC V5`, a non-zero handle for `b
 
 ### Developer options and bitrate
 
-Developer options on the tested build expose LHDC choices such as 256, 400, 500/560 and 900 kbit/s, plus adaptive quality. **Selecting one of these items does not prove that the encoder accepted it or retained it after reconnect/reboot.**
+Developer options on the tested build expose LHDC choices such as 256, 400, 500/560 and 900 kbit/s, plus adaptive quality. **The AOSP Developer options controller does not persist the custom A2DP codec choice to permanent storage:** it sends a preference for the active connection, then reads the negotiated codec state again when the Bluetooth service reconnects. This explains why the menu can revert after reconnect/reboot. It still does not explain why a 900 kbit/s request ended up at 256/320 kbit/s in our captures. See [the detailed source-level explanation](docs/RESEARCH.md#why-the-developer-options-codec-choice-resets).
 
 The latest capture reports LHDC V5 at 48 kHz / 24-bit / stereo, but the actual encoder mode is **LOW_256 / 256000 bit/s**. A 900 kbit/s session has not yet been confirmed. The current research and the next safe investigation steps are documented in [Research](docs/RESEARCH.md).
 
