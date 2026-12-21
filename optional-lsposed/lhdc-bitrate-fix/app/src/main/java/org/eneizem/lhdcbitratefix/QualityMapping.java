@@ -39,8 +39,9 @@ public final class QualityMapping {
      * expected by the Settings Preference. Returns NO_MAPPING for non-LHDC
      * values so the original controller result remains untouched.
      *
-     * Index 4 is accepted as a compatibility alias for the second row in case
-     * an older 320-kbit/s preference was saved before this correction.
+     * Indices 0-2 preserve row display for values saved by the buggy OEM
+     * position-based mapper. Index 4 is accepted as a compatibility alias
+     * for the second row in case an older 320-kbit/s preference was saved.
      */
     public static int toMenuPosition(long codecSpecific1) {
         if ((codecSpecific1 & LHDC_TAG_MASK) != LHDC_TAG) {
@@ -49,6 +50,13 @@ public final class QualityMapping {
 
         int qualityIndex = (int) (codecSpecific1 & INDEX_MASK);
         switch (qualityIndex) {
+            // Preserve row display for values saved by the unpatched OEM mapper.
+            case 0:
+                return 0;
+            case 1:
+                return 1;
+            case 2:
+                return 2;
             case 3:
                 return 0;
             case 4:
