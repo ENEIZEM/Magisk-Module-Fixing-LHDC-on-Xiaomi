@@ -20,8 +20,7 @@ own work. Modified versions must be identified as modified.
 3. Non-commercial use
 The project source files may be redistributed and used for non-commercial
 purposes. Commercial sale, paid bundling, paid support that includes the project,
-or other commercial exploitation requires prior written permission from the
-project owner.
+or other commercial exploitation requires prior written permission from ENEIZEM.
 
 4. Device-specific and safety notice
 This project modifies Android Bluetooth compatibility and audio-policy behavior
