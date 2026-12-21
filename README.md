@@ -55,6 +55,11 @@ Look for `codecName:LHDC V5`, `Current Codec: LHDC V5`, a non-zero handle for `b
 Developer options show fixed LHDC quality choices and an adaptive option. Static inspection has identified a Settings mapping defect: the 900-kbit/s row is sent as codecSpecific1=0x8003, so Bluetooth selects LOW_256 / 256000 bit/s; encoder samples showed about 259–264 kbit/s. The paired Settings-controller correction is documented but not implemented or installed. A sustained 900-kbit/s stream is not confirmed. The identified correction is a paired Settings-controller mapping [3,5,6,7,9], but it has not been implemented or runtime-tested. See [Technical findings](docs/RESEARCH.md).
 
 
+
+### Optional bitrate-fix add-on
+
+A separate LSPosed APK is being developed for the Settings menu-index bug. It is not included in the base Magisk ZIP and must be installed and enabled manually in LSPosed Manager, scoped only to `com.android.settings`. It is experimental and not yet runtime-validated. See [the optional module source and instructions](optional-lsposed/lhdc-bitrate-fix/README.md).
+
 ### Rollback
 
 Disable this module in Magisk and reboot. The feature XML, patched libraries and audio-policy file are systemless overlays; original vendor files are not overwritten. If audio routing fails, disable this module before trying another audio modification.
