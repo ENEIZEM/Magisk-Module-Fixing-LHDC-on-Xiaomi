@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1180" viewBox="0 0 960 1180">
+  <rect width="960" height="1180" rx="34" fill="#111318"/>
+  <rect x="34" y="34" width="892" height="1112" rx="28" fill="#1d2027" stroke="#424754" stroke-width="2"/>
+  <text x="78" y="105" fill="#f3f4f6" font-family="Arial,sans-serif" font-size="38" font-weight="700">Bluetooth developer options</text>
+  <text x="78" y="151" fill="#b9c0cc" font-family="Arial,sans-serif" font-size="24">LHDC V5 settings shown on the tested ROM</text>
+  <rect x="70" y="190" width="820" height="125" rx="18" fill="#262b35"/>
+  <text x="100" y="242" fill="#dbe1ec" font-family="Arial,sans-serif" font-size="27">HD Audio</text>
+  <text x="852" y="244" text-anchor="end" fill="#55a6ff" font-family="Arial,sans-serif" font-size="27" font-weight="700">ON</text>
+  <rect x="70" y="333" width="820" height="155" rx="18" fill="#262b35"/>
+  <text x="100" y="385" fill="#b9c0cc" font-family="Arial,sans-serif" font-size="22">Bluetooth audio codec</text>
+  <text x="100" y="440" fill="#ffffff" font-family="Arial,sans-serif" font-size="34" font-weight="700">LHDC V5</text>
+  <text x="100" y="520" fill="#b9c0cc" font-family="Arial,sans-serif" font-size="22">Sample rate</text>
+  <text x="850" y="520" text-anchor="end" fill="#ffffff" font-family="Arial,sans-serif" font-size="27">48.0 kHz</text>
+  <rect x="70" y="548" width="820" height="110" rx="18" fill="#262b35"/>
+  <text x="100" y="595" fill="#b9c0cc" font-family="Arial,sans-serif" font-size="22">Bits per sample</text>
+  <text x="850" y="610" text-anchor="end" fill="#ffffff" font-family="Arial,sans-serif" font-size="27">24-bit</text>
+  <rect x="70" y="678" width="820" height="110" rx="18" fill="#262b35"/>
+  <text x="100" y="725" fill="#b9c0cc" font-family="Arial,sans-serif" font-size="22">Channel mode</text>
+  <text x="850" y="740" text-anchor="end" fill="#ffffff" font-family="Arial,sans-serif" font-size="27">Stereo</text>
+  <text x="78" y="850" fill="#f3f4f6" font-family="Arial,sans-serif" font-size="29" font-weight="700">LHDC quality choices</text>
+  <g font-family="Arial,sans-serif" font-size="24">
+    <rect x="70" y="880" width="820" height="54" rx="12" fill="#262b35"/><text x="100" y="916" fill="#f3f4f6">Minimum latency</text><text x="850" y="916" text-anchor="end" fill="#f3f4f6">256 kbit/s</text>
+    <rect x="70" y="942" width="820" height="54" rx="12" fill="#262b35"/><text x="100" y="978" fill="#f3f4f6">Connection quality</text><text x="850" y="978" text-anchor="end" fill="#f3f4f6">400 kbit/s</text>
+    <rect x="70" y="1004" width="820" height="54" rx="12" fill="#262b35"/><text x="100" y="1040" fill="#f3f4f6">Quality / connection balance</text><text x="850" y="1040" text-anchor="end" fill="#f3f4f6">500 / 560 kbit/s</text>
+    <rect x="70" y="1066" width="820" height="54" rx="12" fill="#262b35"/><text x="100" y="1102" fill="#f3f4f6">Sound quality</text><text x="850" y="1102" text-anchor="end" fill="#f3f4f6">900 kbit/s</text>
+  </g>
+  <text x="72" y="1140" fill="#69adff" font-family="Arial,sans-serif" font-size="20">Also shown in the menu: “Best possible” (adaptive bitrate).</text>
+</svg>
