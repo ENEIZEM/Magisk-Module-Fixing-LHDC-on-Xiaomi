@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LHDC V5 Bitrate Fix</string>
+    <string name="xposed_description">Corrects LHDC V5 quality-menu index mapping in Xiaomi Settings. Scope: com.android.settings only.</string>
+    <string name="instructions">LHDC V5 Bitrate Fix
+
+This app is the optional LSPosed module companion. It does not change Settings.apk.
+
+Activation:
+1. Open LSPosed Manager.
+2. Open Modules and enable LHDC V5 Bitrate Fix.
+3. Confirm that only com.android.settings is selected in Scope.
+4. Force-stop Settings or reboot the phone.
+
+Mapping:
+256 → LHDC index 3
+400 → LHDC index 5
+500/560 → LHDC index 6
+900 → LHDC index 7
+Auto → LHDC index 9
+
+This is an experimental build. Confirm the Bluetooth request, Bluetooth readback, and encoder runtime bitrate before treating a mode as fixed.</string>
+</resources>
