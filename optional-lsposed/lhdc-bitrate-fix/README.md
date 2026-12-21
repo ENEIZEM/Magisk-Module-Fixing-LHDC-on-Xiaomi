@@ -48,4 +48,8 @@ No LSPosed module manager database is edited. The Magisk installer does not sile
 
 ## Validation status
 
-Source code and mapping unit tests are present. This project has not yet been built, installed or runtime-tested on the target phone. Do not treat 900 kbit/s as confirmed until the outgoing request, Bluetooth readback and encoder runtime logs all agree.
+GitHub Actions run 50860488595 completed successfully: Java compilation, mapping unit tests, APK assembly and artifact upload passed. The debug APK is available from the [workflow run](https://github.com/ENEIZEM/Magisk-Module-Fixing-LHDC-on-Xiaomi/actions/runs/50860488595). It has not yet been installed or runtime-tested on the target phone.
+
+This is a debug-signed test build, not a stable release. A project-maintained release signing key has not been configured; a later build with a different signature may require uninstalling this test APK first.
+
+Do not treat 900 kbit/s as confirmed until the outgoing request, Bluetooth readback and encoder runtime logs all agree.
