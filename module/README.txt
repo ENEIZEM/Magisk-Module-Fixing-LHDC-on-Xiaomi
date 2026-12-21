@@ -5,32 +5,28 @@ TARGET
 - Qualcomm SM7150
 - Android 13 / SDK 33
 - HyperOS build V816.0.34.0.THGMIXM
-- Validated with OPPO Enco X3s
+- Validated headset: OPPO Enco X3s
 
-WHAT IT DOES
-1. Systemless overlay: /product/etc/device_features/sweet.xml, support_lhdc=false -> true.
-2. ARM32 and ARM64 Qualcomm libbluetooth_qti.so whitelist patch.
-3. Systemless audio-policy overlay: removes the unloadable legacy a2dp module and duplicate primary A2DP outputs, then includes the existing vendor bluetooth_qti policy.
+THREE FIXES
+1. Systemless Xiaomi feature flag: /product/etc/device_features/sweet.xml, support_lhdc=false -> true. support_lhdc_offload is not changed.
+2. ARM32 and ARM64 Qualcomm libbluetooth_qti.so whitelist patch. The installer locates the untouched libraries on the device, verifies exact input SHA-256 hashes, patches the known instructions, then verifies output hashes. Unknown libraries are rejected.
+3. Systemless QTI A2DP audio-policy correction: removes the unloadable legacy a2dp module and duplicate primary A2DP output ports/routes, then includes the existing vendor bluetooth_qti policy.
 
-It does NOT edit /vendor or VINTF, add an encoder, change support_lhdc_offload, or set persist.bluetooth.a2dp_offload.disabled.
+The package does not contain Qualcomm proprietary libraries. The patches are generated from the matching libraries already on the target phone. No physical /vendor file or VINTF entry is modified. The module does not change Bluetooth A2DP hardware-offload settings or bitrate properties.
 
 INSTALL
-Install this ZIP from Magisk -> Modules -> Install from storage. Reboot after installation succeeds.
-The installer disables the known older standalone module IDs to avoid duplicate overlays.
-Keep the old broken LHDC_A2DP_Policy_Fix_sweet_v1.0 disabled.
+Install this ZIP from Magisk -> Modules -> Install from storage. The installer is locked to the exact device and ROM listed above. It aborts if the original ARM32/ARM64 libraries do not match the recorded SHA-256 hashes or if required audio-policy files are missing. Reboot after successful installation, then reconnect the headset.
+The installer disables known older standalone module IDs after the new overlays are prepared. Keep LHDC_A2DP_Policy_Fix_sweet_v1.0 disabled.
 
 VERIFY
-Connect OPPO Enco X3s and play music. Inspect the Bluetooth device card for HD Audio / LHDC, then verify the active codec, encoder quality and bitrate via:
-adb shell dumpsys bluetooth_manager
-See docs/RESEARCH for the exact filters and evidence.
-
-Developer-options quality choices do not reliably persist on this firmware. The latest capture showed LHDC V5 LOW_256 / 256000 bit/s, not 900 kbit/s. A fixed 900 kbit/s session is not claimed or guaranteed by this release.
-
-A2DP OFFLOAD
-Do not force persist.bluetooth.a2dp_offload.disabled=true. That experiment disabled the general A2DP offload service state and broke music routing on the tested phone. This module leaves all offload properties untouched.
+Connect OPPO Enco X3s and play music. The Bluetooth device row may show LHDC or HD Audio (the exact label varies by ROM). Confirm the active codec and route with:
+  adb shell dumpsys bluetooth_manager
+  adb shell dumpsys media.audio_policy
+  adb shell dumpsys media.audio_flinger
+The encoder's LHDC quality mode / transmission bitrate fields determine the actual rate. Developer-options selections are not reliable proof of a persistent bitrate; 900 kbit/s is not claimed by this release.
 
 ROLLBACK
-Disable this module in Magisk and reboot. All changes are systemless overlays.
+Disable this module in Magisk and reboot. All changes are systemless overlays. Keep a recovery/safe-mode route available before installing a device-specific audio module.
 
 LICENSE
-The project license applies to original project files only. Qualcomm/Xiaomi vendor libraries remain third-party proprietary components and are subject to their respective licenses.
+The project license applies to original project files only. Qualcomm/Xiaomi vendor libraries remain third-party proprietary components and are not redistributed in this ZIP.

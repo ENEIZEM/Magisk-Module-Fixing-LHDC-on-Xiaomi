@@ -107,15 +107,15 @@ The screenshots clarified the exact visible options, but none of the previously 
 
 The newest lhdc_900_apply.txt and lhdc_900_now.txt captures are analysed in section 11 below.
 
-## 6. Offload-property experiment
+## 6. Failed experiment: persistent A2DP offload property (not the LHDC feature flag)
 
-A third, experimental module named lhdc_flag_test ran:
+A separate, temporary test module (previously named `lhdc_flag_test`) ran:
 
 ~~~sh
 resetprop -n -p persist.bluetooth.a2dp_offload.disabled true
 ~~~
 
-and logged the property before/after. There was no evidence that this made LHDC use hardware offload or increased the bitrate. That experiment was later removed from the normal module: it changed A2dpOffloadEnabled to false and broke music routing to the headset. The property is not changed by the current module.
+and logged the property before/after. This was **not** the Xiaomi `support_lhdc` feature flag; it was a separate attempt to disable the generic A2DP offload property. It did not demonstrate LHDC hardware offload or increase the bitrate. It changed `A2dpOffloadEnabled` to false and broke music routing to the headset, so the test module and its folder were removed. The property is not changed by the current module.
 
 ## 7. Diagnostic commands used
 
@@ -226,13 +226,21 @@ The inspected NLSound Vendor Hi-Fi step affected `support_lhdc_offload`, not the
 
 The Developer options item to disable Bluetooth A2DP hardware offload did not give us a useful LHDC result; an early Bluetooth dump continued to show `A2dpOffloadEnabled: true`. The separate Magisk property test `persist.bluetooth.a2dp_offload.disabled=true` did flip the general state to false, but it broke phone-to-headphone music routing. Restoring false recovered playback. Do not copy that property experiment into a module or interpret it as a prerequisite for LHDC software encoding.
 
-### Newest bitrate capture (21 December 2026)
+### Newest bitrate capture (21 December 2026): the actual 900reboot_* files
 
-The latest `lhdc_900_now.txt` reported a playing, connected LHDC V5 session at 48 kHz / 24-bit / stereo, but the applied `mCodecSpecific1` was 32771 (`0x8003`) and the encoder reported `LOW_256` / `256000` bit/s. Codec priority was 1000000; that number is not the transmission bitrate. The dump also said `A2dpOffloadEnabled: true`.
+The four files in the companion `ENEIZEM/lhdc` repository are `900reboot_bluetooth.txt`, `900reboot_policy.txt`, `900reboot_flinger.txt` and `900reboot_logcat.txt`. They supersede the incorrect `lhdc_900_now.txt` / `lhdc_900_apply.txt` filenames mentioned in an earlier draft of this document; those files are not present in the repository.
 
-The paired `lhdc_900_apply.txt` contained repeated `LHDC not enabled in offload currently` messages and software encoder activity: a 20 ms encoder interval, 4 frames per iteration, PCM reads and emitted packets (for example 648-byte encoded packet output). It did not contain a logged `setCodecConfigPreference` call or a `0x8007` configuration. The paired dump and log therefore confirm active LHDC software encoding at 256 kbit/s, not a 900 kbit/s session.
+The Bluetooth dump shows an active LHDC V5 connection and playback (`mIsPlaying: true`) at 48 kHz / 24-bit / stereo. The negotiated fields are `mCodecSpecific1=32772 (0x8004)` and `mCodecPriority=20001`. The encoder status is `LOW_320` / `320000` bit/s, not 900 kbit/s. A2DP TxQueue flush/dropout/underflow counters are zero in that snapshot.
 
-Earlier captures varied between `0x8003 / LOW_256 / 256000` and `0x8004 / LOW_320 / 320000`. No provided capture shows `0x8007` and `HIGH / 900000` together.
+The audio-policy dump shows `bluetooth_qti` loaded with handle 34, an available `BT A2DP Out` device and a selected Bluetooth A2DP route. AudioFlinger has an output thread routed to `AUDIO_DEVICE_OUT_BLUETOOTH_A2DP`. This confirms that the QTI routing fix remains active in this capture.
+
+The logcat provides a more useful clue than the earlier snapshots. The LHDC V5 encoder initializes with `sample_rate=48000`, `pcm_fmt=24`, `peer_mtu=667`, `mtu=665`, `maxBitRateIdx=7`, `minBitRateIdx=0`, but `quality_mode=LOW_320(4)`. Immediately afterward, the encoder library logs `lhdcv5BT_set_bitrate: Update target bitrate(LHDCV5_QUALITY_LOW4)`. It then logs 4,807 packet-output events of `frames(2)` and `len(404)`. Thus the encoder is not merely displaying a codec label: it receives PCM and emits LHDC V5 packets, with its target explicitly set to quality index 4.
+
+The observed `maxBitRateIdx=7` is significant: the encoder configuration for this session exposes index 7 as its upper allowed index, while the actual target passed to `lhdcv5BT_set_bitrate` is index 4. That does not prove the earbuds accept a stable 900-kbit/s stream, but it makes a simple “the encoder only allows 320” explanation less likely. The next investigation should trace where the A2DP codec configuration is converted into the encoder's `quality_mode`, and why this session carried `0x8004` instead of `0x8007`.
+
+The same logcat contains early `BluetoothAudio HAL is not enabled` messages during connection setup; later lines show the Bluetooth audio HAL stream opening and the LHDC encoder producing packets, so those early messages are not evidence that the final session stayed inactive. It also repeatedly says `LHDC not enabled in offload currently`, while the service dump says `A2dpOffloadEnabled: true`. These statements are compatible: the generic A2DP offload state can be enabled while LHDC itself uses the software encoder. No `setCodecConfigPreference` method-name log was found, but absence of that log does not prove the Settings API was not called.
+
+**Conclusion:** the 900reboot capture proves a stable, working LHDC V5 software-encoding session at 320 kbit/s with the QTI A2DP route. It does not prove 900 kbit/s. New clue: encoder max index 7, actual target index 4. Do not hardcode `0x8007` until the preference-to-native-stack path and peer negotiation have been traced.
 
 ### Why the Developer options codec choice resets
 

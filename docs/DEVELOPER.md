@@ -27,7 +27,6 @@ Do not port by changing the device-name check alone. For any other ROM, re-ident
 - `module/README.txt`, `module/SHA256SUMS.txt`: package-local notes and patched library hashes.
 - `tools/patch_whitelist.py`: fixed-build, SHA-256-guarded instruction patcher.
 - `tools/build_module.py`: reproducible Magisk ZIP builder from original phone libraries.
-- `experiments/lhdc_flag_test/service.sh`: historical offload property experiment; not installed by the normal module and documented as a failed test.
 - `docs/RESEARCH.md`: full investigation chronology, diagnostic commands and bitrate state.
 - `docs/PORTING.md`: checklist for analysing another device.
 
@@ -74,17 +73,21 @@ The patcher refuses files with unknown source hashes, checks bounds and verifies
 
 ### Rebuild
 
-Disable the previous whitelist overlay before pulling the original libraries:
+The installable ZIP does not bundle proprietary Qualcomm libraries. At installation, `customize.sh` searches the standard vendor/system library paths for untouched ARM32 and ARM64 `libbluetooth_qti.so` files, accepts them only when their SHA-256 hashes match the tested originals, applies the two fixed instruction changes, and verifies the patched hashes before continuing.
+
+To build the ZIP from source:
 
 ```sh
-adb pull /system_ext/lib/libbluetooth_qti.so ./libbluetooth_qti32.so
-adb pull /system_ext/lib64/libbluetooth_qti.so ./libbluetooth_qti64.so
-sha256sum libbluetooth_qti32.so libbluetooth_qti64.so
-python tools/patch_whitelist.py --arm32 libbluetooth_qti32.so --arm64 libbluetooth_qti64.so --out-dir patched
-python tools/build_module.py --arm32 libbluetooth_qti32.so --arm64 libbluetooth_qti64.so --output dist/LHDC_Xiaomi_Sweet.zip
+python tools/build_module.py --output dist/LHDC_Xiaomi_Sweet.zip
 ```
 
-The builder expects untouched originals from the exact tested ROM. If either hash differs, stop and inspect the new ELF/disassembly rather than adjusting offsets blindly. Qualcomm vendor libraries remain excluded from the public source repository.
+To reproduce the binary patch separately on a PC, pull the untouched libraries from the tested ROM and run:
+
+```sh
+python tools/patch_whitelist.py --arm32 libbluetooth_qti32.so --arm64 libbluetooth_qti64.so --out-dir patched
+```
+
+The host patcher has the same strict original/output hash checks. Never substitute libraries from another firmware build.
 
 ## Fix 3: QTI A2DP audio-policy routing
 
@@ -113,20 +116,6 @@ The QTI policy declares a `bluetooth_qti` module with PCM A2DP ports/routes. LHD
 The first route experiment incorrectly moved A2DP routes to `primary`. That changed the output path and caused audio to go to the phone speaker / not to the Bluetooth headphones. The first policy ZIP revisions also used faulty multi-line `sed` ranges; they could leave duplicate routes or remove the wrong block and break both headset and speaker audio.
 
 Those revisions were abandoned. The working transformation is the corrected v1.0.3 behavior: remove the duplicates from primary, remove the unloadable legacy module, and include the existing vendor QTI policy. The current installer performs that transformation with explicit validation. Keep old policy ZIPs disabled.
-
-## A2DP hardware offload: two experiments, not part of the module
-
-We tested the Developer options item “Disable Bluetooth A2DP hardware offload”; that early test did not produce a useful LHDC change, and the Bluetooth dump still reported `A2dpOffloadEnabled: true`.
-
-Separately, a Magisk service script forced:
-
-```sh
-resetprop -n -p persist.bluetooth.a2dp_offload.disabled true
-```
-
-That changed the generic Bluetooth dump to `A2dpOffloadEnabled: false`, but music from the phone stopped routing to the headset (the headset's own prompts/beeps still played). Setting the property back to false and disabling the service restored normal audio output. These are separate controls/experiments; the transcript did not prove that the Developer options control and this property have identical implementation.
-
-Therefore the forced property is not included in the normal module. The current module leaves both Developer options and vendor offload properties untouched. The fact that LHDC itself is not enabled in offload does not mean the generic A2DP offload switch must be disabled: the tested software-encoded LHDC path worked while `A2dpOffloadEnabled: true`.
 
 ## Runtime validation
 
