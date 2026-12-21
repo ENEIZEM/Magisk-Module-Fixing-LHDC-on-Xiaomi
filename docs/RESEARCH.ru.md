@@ -78,11 +78,18 @@ Qualcomm QTI Bluetooth-библиотека отклоняла имя проду
 
 ### Реализация в OEM Settings
 
-В переданном системном APK `/system_ext/priv-app/Settings/Settings.apk` SHA-256 равен `74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1`. Статический анализ DEX обнаружил `BluetoothLHDCAudioQualityPreferenceController` в `classes2.dex`, а также класс `BluetoothA2dpConfigStore`. В DEX присутствуют методы контроллера `writeConfigurationValues` и `getCurrentA2dpSettingIndex`, а также обращения к полям codec-specific конфигурации. Это определяет Xiaomi Settings controller и его config store как следующий участок для проверки преобразования пункта меню в индекс кодека.
+Переданный системный APK `/system_ext/priv-app/Settings/Settings.apk` имеет SHA-256 `74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1`. В `classes2.dex` найдены классы `BluetoothLHDCAudioQualityPreferenceController` и `BluetoothA2dpConfigStore`.
 
-Одни названия классов и методов не доказывают точную таблицу соответствия. До изменения кода необходимо проверить тела методов и массивы ресурсов LHDC в декомпилированном smali. Не заменяйте и не переподписывайте системный Settings.apk в ходе этого исследования. Исходный интерфейс Settings уже вызывает A2DP preference API — при тестировании нужно сохранить этот путь вызова.
+Декомпилированный контроллер подтверждает источник несоответствия при выборе 900 кбит/с:
 
-В AOSP для Android 13 в `IBluetoothA2dp.aidl` у `setCodecConfigPreference` указано разрешение `BLUETOOTH_CONNECT`; vendor-проверки могут отличаться, поэтому нельзя считать, что обычное приложение имеет тот же доступ, что Settings.
+- `displayPreference()` вручную создаёт пять пунктов в таком порядке: 256, 400, 500/560, 900 кбит/с и последний вариант best/adaptive.
+- `writeConfigurationValues()` вызывает `findIndexOfValue()`, использует возвращённую **позицию пункта меню** (0–4) как индекс качества LHDC и добавляет `0x8000`. Поэтому четвёртый пункт (900 кбит/с, позиция 3) отправляется как `0x8003`. Это совпадает с ранее снятым Bluetooth-запросом и режимом энкодера LOW_256.
+- `BluetoothA2dpConfigStore.setLhdcSpecificValue()` сохраняет это целое число, а `createCodecConfig()` без преобразования передаёт его в `BluetoothCodecConfig.Builder.setCodecSpecific1()` для LHDC codec types. В этом config-store классе дополнительного преобразования нет.
+- `getCurrentA2dpSettingIndex()` читает младший байт `codecSpecific1`, но все значения выше 4 ограничивает пунктом меню 4. Поэтому будущая конфигурация `0x8007` отображалась бы как последний пункт меню, а не как строка 900 кбит/с.
+
+Это подтверждает, что прямое и обратное преобразования в Settings-контроллере не соответствуют таблице индексов качества LHDC. Точные значения и порядок массивов `bluetooth_a2dp_codec_lhdc_playback_quality_values` и summaries ещё не извлечены из `resources.arsc`; одни ID ресурсов не раскрывают их содержимое. Перед подготовкой исправления нужно проверить сами массивы. Settings APK пока не изменялся и не переподписывался.
+
+В AOSP Android 13 у `IBluetoothA2dp.aidl` метод `setCodecConfigPreference` помечен разрешениями `BLUETOOTH_CONNECT` и `BLUETOOTH_PRIVILEGED`. Фактическое состояние разрешений в целевой прошивке ещё нужно проверить; нельзя считать, что обычный shell или стороннее приложение может вызвать этот метод.
 
 ## Почему модуль не принудительно меняет битрейт
 
