@@ -33,4 +33,4 @@ ROLLBACK
 Disable this module in Magisk and reboot. All changes are systemless overlays.
 
 LICENSE
-The project license applies to original project files only. Qualcomm/Xiaomi vendor libraries remain third-party proprietary components and retain their owners' rights.
+The project license applies to original project files only. Qualcomm/Xiaomi vendor libraries remain third-party proprietary components and are subject to their respective licenses.
