@@ -1,0 +1,1 @@
+# Magisk-Module-Fixing-LHDC-on-Xiaomi
