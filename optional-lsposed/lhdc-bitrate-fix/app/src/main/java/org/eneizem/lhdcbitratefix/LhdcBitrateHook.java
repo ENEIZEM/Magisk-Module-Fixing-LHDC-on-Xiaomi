@@ -246,7 +246,7 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
     }
 
     private static String hex(int value) {
-        return String.format("04X", value & 0xFFFF);
+        return String.format("%04X", value & 0xFFFF);
     }
 
     private static void log(String message) {
