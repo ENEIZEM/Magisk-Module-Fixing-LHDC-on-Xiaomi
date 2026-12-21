@@ -89,6 +89,7 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
             log("supported sweet build detected in Settings");
             installClassLoadObservers();
             probeSettingsClasses(lpparam.classLoader, "handleLoadPackage");
+            installSettingsA2dpRequestHook(lpparam.classLoader);
         } else {
             log("supported sweet build detected in Bluetooth");
             installBluetoothDiagnostics(lpparam.classLoader);
@@ -446,6 +447,85 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
         }
     }
 
+
+    /**
+     * Observes the actual framework API that submits a codec preference.
+     * Creating a BluetoothCodecConfig in Settings is not proof that this API
+     * was called, so this is the decisive Settings-side boundary.
+     */
+    private static void installSettingsA2dpRequestHook(ClassLoader loader) {
+        try {
+            Class<?> a2dpClass = loader.loadClass("android.bluetooth.BluetoothA2dp");
+            Class<?> deviceClass = loader.loadClass("android.bluetooth.BluetoothDevice");
+            Class<?> configClass = loader.loadClass(CODEC_CONFIG_CLASS);
+            boolean found = false;
+
+            for (Method method : a2dpClass.getDeclaredMethods()) {
+                if (!"setCodecConfigPreference".equals(method.getName())) {
+                    continue;
+                }
+                Class<?>[] params = method.getParameterTypes();
+                if (params.length != 2 || !deviceClass.equals(params[0])
+                        || !configClass.equals(params[1])) {
+                    continue;
+                }
+
+                found = true;
+                if (!markHooked(method)) {
+                    continue;
+                }
+
+                try {
+                    XposedBridge.hookMethod(method, new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            log("Settings BluetoothA2dp.setCodecConfigPreference BEFORE: config="
+                                    + describeCodecConfig(param.args[1])
+                                    + "; caller=" + shortStackTrace());
+                        }
+
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            log("Settings BluetoothA2dp.setCodecConfigPreference AFTER: throwable="
+                                    + param.getThrowable());
+                        }
+                    });
+                    log("HOOK INSTALLED: " + method.toGenericString());
+                } catch (Throwable t) {
+                    unmarkHooked(method);
+                    log("failed to hook Settings BluetoothA2dp.setCodecConfigPreference: " + t);
+                }
+            }
+
+            if (!found) {
+                log("Settings BluetoothA2dp.setCodecConfigPreference(BluetoothDevice, BluetoothCodecConfig) not found");
+            }
+        } catch (Throwable t) {
+            log("Settings A2DP API diagnostic setup failed: " + t);
+        }
+    }
+
+    private static String shortStackTrace() {
+        StackTraceElement[] stack = Thread.currentThread().getStackTrace();
+        StringBuilder out = new StringBuilder();
+        int appended = 0;
+        for (StackTraceElement element : stack) {
+            String name = element.getClassName();
+            if (name.startsWith("org.eneizem.lhdcbitratefix.")
+                    || name.startsWith("java.lang.Thread")) {
+                continue;
+            }
+            if (appended++ >= 8) {
+                break;
+            }
+            if (out.length() > 0) {
+                out.append(" <- ");
+            }
+            out.append(name).append("#").append(element.getMethodName());
+        }
+        return out.toString();
+    }
+
     private static void installBluetoothDiagnostics(ClassLoader loader) {
         if (loader == null) {
             log("Bluetooth diagnostics skipped: null ClassLoader");
@@ -456,13 +536,17 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
             Class<?> stateMachine = loader.loadClass(A2DP_STATE_MACHINE_CLASS);
             Class<?> codecStatus = loader.loadClass(CODEC_STATUS_CLASS);
             Class<?> codecConfig = loader.loadClass(CODEC_CONFIG_CLASS);
+            Class<?> bluetoothDevice = loader.loadClass("android.bluetooth.BluetoothDevice");
             log("Bluetooth classes loaded: stateMachine=" + stateMachine.getName()
                     + ", status=" + codecStatus.getName()
                     + ", config=" + codecConfig.getName()
+                    + ", device=" + bluetoothDevice.getName()
                     + "; stateMachineLoader=" + describeLoader(stateMachine.getClassLoader()));
 
             installA2dpStateMachineHook(stateMachine, codecStatus);
-            installA2dpServiceHook(stateMachine, codecStatus);
+            installA2dpServiceHook(stateMachine, codecStatus, codecConfig, bluetoothDevice);
+            installA2dpCodecConfigHook(loader, codecStatus, codecConfig, bluetoothDevice);
+            installA2dpNativeInterfaceHook(loader, codecConfig, bluetoothDevice);
         } catch (Throwable t) {
             log("Bluetooth diagnostic class setup failed: " + t);
         }
@@ -520,7 +604,8 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
         }
     }
 
-    private static void installA2dpServiceHook(Class<?> stateMachine, Class<?> codecStatus) {
+    private static void installA2dpServiceHook(Class<?> stateMachine, Class<?> codecStatus,
+            Class<?> codecConfig, Class<?> bluetoothDevice) {
         Class<?> serviceClass = null;
         for (Class<?> current = stateMachine; current != null && serviceClass == null;
              current = current.getSuperclass()) {
@@ -580,6 +665,179 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
 
         if (!found) {
             log("A2dpService.codecConfigUpdated(BluetoothDevice, BluetoothCodecStatus, boolean) not found");
+        }
+
+
+        boolean foundRequest = false;
+        for (Method method : serviceClass.getDeclaredMethods()) {
+            if (!"setCodecConfigPreference".equals(method.getName())) {
+                continue;
+            }
+
+            Class<?>[] params = method.getParameterTypes();
+            if (params.length != 2 || !bluetoothDevice.equals(params[0])
+                    || !codecConfig.equals(params[1])) {
+                continue;
+            }
+
+            foundRequest = true;
+            if (!markHooked(method)) {
+                continue;
+            }
+
+            try {
+                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        log("A2dpService.setCodecConfigPreference BEFORE: config="
+                                + describeCodecConfig(param.args[1]));
+                    }
+
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        log("A2dpService.setCodecConfigPreference AFTER: throwable="
+                                + param.getThrowable());
+                    }
+                });
+                log("HOOK INSTALLED: " + method.toGenericString());
+            } catch (Throwable t) {
+                unmarkHooked(method);
+                log("failed to hook A2dpService.setCodecConfigPreference: " + t);
+            }
+        }
+
+        if (!foundRequest) {
+            log("A2dpService.setCodecConfigPreference(BluetoothDevice, BluetoothCodecConfig) not found");
+        }
+
+    }
+
+
+    private static void installA2dpCodecConfigHook(
+            ClassLoader loader, Class<?> codecStatus, Class<?> codecConfig,
+            Class<?> bluetoothDevice) {
+        try {
+            Class<?> targetClass = loader.loadClass("com.android.bluetooth.a2dp.A2dpCodecConfig");
+            boolean found = false;
+
+            for (Method method : targetClass.getDeclaredMethods()) {
+                if (!"setCodecConfigPreference".equals(method.getName())) {
+                    continue;
+                }
+
+                Class<?>[] params = method.getParameterTypes();
+                if (params.length != 3 || !bluetoothDevice.equals(params[0])
+                        || !codecStatus.equals(params[1]) || !codecConfig.equals(params[2])) {
+                    continue;
+                }
+
+                found = true;
+                if (!markHooked(method)) {
+                    continue;
+                }
+
+                try {
+                    XposedBridge.hookMethod(method, new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            Object status = param.args[1];
+                            Object requested = param.args[2];
+                            Object current = safeCall(status, "getCodecConfig");
+                            Object selectable = safeCall(status, "getCodecsSelectableCapabilities");
+                            Object selectableResult = safeCallWithArg(
+                                    status, "isCodecConfigSelectable", requested);
+
+                            log("A2dpCodecConfig.setCodecConfigPreference BEFORE: requested="
+                                    + describeCodecConfig(requested)
+                                    + "; current=" + describeCodecConfig(current)
+                                    + "; isSelectable=" + selectableResult
+                                    + "; selectableCapabilities=" + selectable);
+                        }
+
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            log("A2dpCodecConfig.setCodecConfigPreference AFTER: throwable="
+                                    + param.getThrowable());
+                        }
+                    });
+                    log("HOOK INSTALLED: " + method.toGenericString());
+                } catch (Throwable t) {
+                    unmarkHooked(method);
+                    log("failed to hook A2dpCodecConfig.setCodecConfigPreference: " + t);
+                }
+            }
+
+            if (!found) {
+                log("A2dpCodecConfig.setCodecConfigPreference(BluetoothDevice, BluetoothCodecStatus, BluetoothCodecConfig) not found");
+            }
+        } catch (Throwable t) {
+            log("A2dpCodecConfig diagnostic setup failed: " + t);
+        }
+    }
+
+    private static void installA2dpNativeInterfaceHook(
+            ClassLoader loader, Class<?> codecConfig, Class<?> bluetoothDevice) {
+        try {
+            Class<?> targetClass = loader.loadClass(
+                    "com.android.bluetooth.a2dp.A2dpNativeInterface");
+            boolean found = false;
+
+            for (Method method : targetClass.getDeclaredMethods()) {
+                if (!"setCodecConfigPreference".equals(method.getName())) {
+                    continue;
+                }
+
+                Class<?>[] params = method.getParameterTypes();
+                if (params.length != 2 || !bluetoothDevice.equals(params[0])
+                        || !params[1].isArray()
+                        || !codecConfig.equals(params[1].getComponentType())) {
+                    continue;
+                }
+
+                found = true;
+                if (!markHooked(method)) {
+                    continue;
+                }
+
+                try {
+                    XposedBridge.hookMethod(method, new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            log("A2dpNativeInterface.setCodecConfigPreference BEFORE: configs="
+                                    + Arrays.toString((Object[]) param.args[1]));
+                        }
+
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            log("A2dpNativeInterface.setCodecConfigPreference AFTER: result="
+                                    + param.getResult() + "; throwable=" + param.getThrowable());
+                        }
+                    });
+                    log("HOOK INSTALLED: " + method.toGenericString());
+                } catch (Throwable t) {
+                    unmarkHooked(method);
+                    log("failed to hook A2dpNativeInterface.setCodecConfigPreference: " + t);
+                }
+            }
+
+            if (!found) {
+                log("A2dpNativeInterface.setCodecConfigPreference(BluetoothDevice, BluetoothCodecConfig[]) not found");
+            }
+        } catch (Throwable t) {
+            log("A2dpNativeInterface diagnostic setup failed: " + t);
+        }
+    }
+
+    private static Object safeCallWithArg(Object receiver, String methodName, Object arg) {
+        if (receiver == null) {
+            return null;
+        }
+        try {
+            return XposedHelpers.callMethod(receiver, methodName, arg);
+        } catch (Throwable t) {
+            log("call " + methodName + "(arg) failed on "
+                    + receiver.getClass().getName() + ": " + t);
+            return null;
         }
     }
 
