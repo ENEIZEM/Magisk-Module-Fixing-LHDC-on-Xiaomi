@@ -19,19 +19,25 @@ import java.util.Set;
 
 /**
  * Runtime-only correction for the Xiaomi Android 13 Settings LHDC preference.
- * The module is scoped to com.android.settings in its Xposed metadata.
+ * The module scopes itself to Settings and Bluetooth on the supported build.
  *
- * Diagnostic strategy:
+ * Settings diagnostics:
  *  - observe both ClassLoader.loadClass overloads;
- *  - proactively resolve known Settings Bluetooth classes through the app
- *    ClassLoader, following the pattern used by ExtA2DP's Android 13 module;
- *  - hook the raw ConfigStore setter, the controller reader, and the controller
- *    write method so logs show the full UI -> ConfigStore -> CodecConfig path.
+ *  - resolve known Settings Bluetooth classes directly through the app loader;
+ *  - trace UI write -> ConfigStore setter -> createCodecConfig -> UI readback.
+ *
+ * Bluetooth diagnostics:
+ *  - log incoming and resulting A2DP codec configurations around
+ *    A2dpStateMachine.processCodecConfigEvent;
+ *  - log codecConfigUpdated before the A2DP state is broadcast.
+ *
+ * Bluetooth-process hooks are read-only: they do not alter arguments or results.
  */
 public final class LhdcBitrateHook implements IXposedHookLoadPackage {
     private static final String TAG = "[LHDC-V5-Bitrate-Fix]";
     private static final String LOG_TAG = "LHDC-V5-Bitrate-Fix";
     private static final String SETTINGS_PACKAGE = "com.android.settings";
+    private static final String BLUETOOTH_PACKAGE = "com.android.bluetooth";
     private static final String SETTINGS_BT_PREFIX =
             "com.android.settings.development.bluetooth.";
     private static final String TARGET_DEVICE = "sweet";
@@ -42,6 +48,9 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
     private static final String CONTROLLER_SUFFIX =
             "BluetoothLHDCAudioQualityPreferenceController";
     private static final String CODEC_CONFIG_CLASS = "android.bluetooth.BluetoothCodecConfig";
+    private static final String CODEC_STATUS_CLASS = "android.bluetooth.BluetoothCodecStatus";
+    private static final String A2DP_STATE_MACHINE_CLASS =
+            "com.android.bluetooth.a2dp.A2dpStateMachine";
 
     private static final String[] DIRECT_CLASS_CANDIDATES = {
             SETTINGS_BT_PREFIX + "AbstractBluetoothDialogPreferenceController",
@@ -55,7 +64,9 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
-        if (!SETTINGS_PACKAGE.equals(lpparam.packageName)) {
+        boolean isSettings = SETTINGS_PACKAGE.equals(lpparam.packageName);
+        boolean isBluetooth = BLUETOOTH_PACKAGE.equals(lpparam.packageName);
+        if (!isSettings && !isBluetooth) {
             return;
         }
 
@@ -74,9 +85,14 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
             return;
         }
 
-        log("supported sweet build detected");
-        installClassLoadObservers();
-        probeSettingsClasses(lpparam.classLoader, "handleLoadPackage");
+        if (isSettings) {
+            log("supported sweet build detected in Settings");
+            installClassLoadObservers();
+            probeSettingsClasses(lpparam.classLoader, "handleLoadPackage");
+        } else {
+            log("supported sweet build detected in Bluetooth");
+            installBluetoothDiagnostics(lpparam.classLoader);
+        }
     }
 
     private static boolean isSupportedBuild() {
@@ -90,8 +106,9 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
         if (loader == null) {
             return "null";
         }
-        return loader.getClass().getName() + "@" + Integer.toHexString(
-                System.identityHashCode(loader)) + " (" + loader + ")";
+        return loader.getClass().getName() + "@"
+                + Integer.toHexString(System.identityHashCode(loader))
+                + " (" + loader + ")";
     }
 
     private static void installClassLoadObservers() {
@@ -297,18 +314,7 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
                                         + param.getThrowable());
                                 return;
                             }
-                            try {
-                                Object codecType = XposedHelpers.callMethod(config, "getCodecType");
-                                Object specific1 = XposedHelpers.callMethod(
-                                        config, "getCodecSpecific1");
-                                log("createCodecConfig AFTER: codecType=" + codecType
-                                        + ", codecSpecific1=" + specific1
-                                        + " (0x" + Long.toHexString(
-                                        ((Number) specific1).longValue()) + ")");
-                            } catch (Throwable t) {
-                                log("createCodecConfig result inspect failed: " + t
-                                        + "; resultClass=" + config.getClass().getName());
-                            }
+                            log("createCodecConfig AFTER: " + describeCodecConfig(config));
                         }
                     });
                     log("HOOK INSTALLED: " + method.toGenericString());
@@ -438,6 +444,176 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
             log("writeConfigurationValues not found in " + targetClass.getName()
                     + " hierarchy");
         }
+    }
+
+    private static void installBluetoothDiagnostics(ClassLoader loader) {
+        if (loader == null) {
+            log("Bluetooth diagnostics skipped: null ClassLoader");
+            return;
+        }
+
+        try {
+            Class<?> stateMachine = loader.loadClass(A2DP_STATE_MACHINE_CLASS);
+            Class<?> codecStatus = loader.loadClass(CODEC_STATUS_CLASS);
+            Class<?> codecConfig = loader.loadClass(CODEC_CONFIG_CLASS);
+            log("Bluetooth classes loaded: stateMachine=" + stateMachine.getName()
+                    + ", status=" + codecStatus.getName()
+                    + ", config=" + codecConfig.getName()
+                    + "; stateMachineLoader=" + describeLoader(stateMachine.getClassLoader()));
+
+            installA2dpStateMachineHook(stateMachine, codecStatus);
+            installA2dpServiceHook(stateMachine, codecStatus);
+        } catch (Throwable t) {
+            log("Bluetooth diagnostic class setup failed: " + t);
+        }
+    }
+
+    private static void installA2dpStateMachineHook(
+            Class<?> stateMachine, Class<?> codecStatus) {
+        boolean found = false;
+        for (Method method : stateMachine.getDeclaredMethods()) {
+            if (!"processCodecConfigEvent".equals(method.getName())) {
+                continue;
+            }
+
+            Class<?>[] params = method.getParameterTypes();
+            if (params.length != 1 || !codecStatus.equals(params[0])) {
+                continue;
+            }
+
+            found = true;
+            if (!markHooked(method)) {
+                continue;
+            }
+
+            try {
+                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        Object incomingStatus = param.args[0];
+                        Object incomingConfig = safeCall(incomingStatus, "getCodecConfig");
+                        Object currentStatus = safeCall(param.thisObject, "getCodecStatus");
+                        Object currentConfig = safeCall(currentStatus, "getCodecConfig");
+                        log("A2dpStateMachine.processCodecConfigEvent BEFORE: incoming="
+                                + describeCodecConfig(incomingConfig)
+                                + "; currentBefore=" + describeCodecConfig(currentConfig));
+                    }
+
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        Object currentStatus = safeCall(param.thisObject, "getCodecStatus");
+                        Object currentConfig = safeCall(currentStatus, "getCodecConfig");
+                        log("A2dpStateMachine.processCodecConfigEvent AFTER: current="
+                                + describeCodecConfig(currentConfig)
+                                + "; throwable=" + param.getThrowable());
+                    }
+                });
+                log("HOOK INSTALLED: " + method.toGenericString());
+            } catch (Throwable t) {
+                unmarkHooked(method);
+                log("failed to hook A2dpStateMachine.processCodecConfigEvent: " + t);
+            }
+        }
+
+        if (!found) {
+            log("A2dpStateMachine.processCodecConfigEvent(BluetoothCodecStatus) not found");
+        }
+    }
+
+    private static void installA2dpServiceHook(Class<?> stateMachine, Class<?> codecStatus) {
+        Class<?> serviceClass = null;
+        for (Class<?> current = stateMachine; current != null && serviceClass == null;
+             current = current.getSuperclass()) {
+            for (Field field : current.getDeclaredFields()) {
+                if ("mA2dpService".equals(field.getName())) {
+                    serviceClass = field.getType();
+                    log("A2DP service field found: " + current.getName()
+                            + ".mA2dpService -> " + serviceClass.getName());
+                    break;
+                }
+            }
+        }
+
+        if (serviceClass == null) {
+            log("A2DP service field mA2dpService not found; state-machine hook remains active");
+            return;
+        }
+
+        boolean found = false;
+        for (Method method : serviceClass.getDeclaredMethods()) {
+            if (!"codecConfigUpdated".equals(method.getName())) {
+                continue;
+            }
+
+            Class<?>[] params = method.getParameterTypes();
+            if (params.length != 3 || !codecStatus.equals(params[1])) {
+                continue;
+            }
+
+            found = true;
+            if (!markHooked(method)) {
+                continue;
+            }
+
+            try {
+                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        Object config = safeCall(param.args[1], "getCodecConfig");
+                        log("A2dpService.codecConfigUpdated BEFORE: config="
+                                + describeCodecConfig(config)
+                                + ", broadcast=" + param.args[2]);
+                    }
+
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        log("A2dpService.codecConfigUpdated AFTER: throwable="
+                                + param.getThrowable());
+                    }
+                });
+                log("HOOK INSTALLED: " + method.toGenericString());
+            } catch (Throwable t) {
+                unmarkHooked(method);
+                log("failed to hook A2dpService.codecConfigUpdated: " + t);
+            }
+        }
+
+        if (!found) {
+            log("A2dpService.codecConfigUpdated(BluetoothDevice, BluetoothCodecStatus, boolean) not found");
+        }
+    }
+
+    private static Object safeCall(Object receiver, String methodName) {
+        if (receiver == null) {
+            return null;
+        }
+        try {
+            return XposedHelpers.callMethod(receiver, methodName);
+        } catch (Throwable t) {
+            log("call " + methodName + " failed on "
+                    + receiver.getClass().getName() + ": " + t);
+            return null;
+        }
+    }
+
+    private static String describeCodecConfig(Object config) {
+        if (config == null) {
+            return "null";
+        }
+        Object codecType = safeCall(config, "getCodecType");
+        Object specific1 = safeCall(config, "getCodecSpecific1");
+        Object sampleRate = safeCall(config, "getSampleRate");
+        Object bitsPerSample = safeCall(config, "getBitsPerSample");
+        Object channelMode = safeCall(config, "getChannelMode");
+        String specific1Text = String.valueOf(specific1);
+        if (specific1 instanceof Number) {
+            specific1Text += "/0x" + Long.toHexString(((Number) specific1).longValue());
+        }
+        return "{codecType=" + codecType
+                + ", codecSpecific1=" + specific1Text
+                + ", sampleRate=" + sampleRate
+                + ", bitsPerSample=" + bitsPerSample
+                + ", channelMode=" + channelMode + "}";
     }
 
     private static boolean markHooked(Method method) {
