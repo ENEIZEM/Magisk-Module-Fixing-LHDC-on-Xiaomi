@@ -82,14 +82,39 @@ The supplied system APK at `/system_ext/priv-app/Settings/Settings.apk` has SHA-
 
 The decoded controller confirms the source of the observed 900-kbit/s mismatch:
 
-- `displayPreference()` builds five rows in this order: 256, 400, 500/560, 900 kbit/s, and the final best/adaptive choice.
-- `writeConfigurationValues()` calls `findIndexOfValue()` and treats the returned **row position** (0–4) as the LHDC quality index, then ORs it with `0x8000`. Therefore the fourth row (900 kbit/s, position 3) is sent as `0x8003`. This matches the captured Bluetooth request and LOW_256 encoder state.
-- `BluetoothA2dpConfigStore.setLhdcSpecificValue()` stores that integer, and `createCodecConfig()` copies it unchanged into `BluetoothCodecConfig.Builder.setCodecSpecific1()` for LHDC codec types. There is no remapping in this config-store class.
-- `getCurrentA2dpSettingIndex()` reads the low byte of `codecSpecific1`, but clamps every value greater than 4 to menu row 4. Thus a future `0x8007` configuration would be displayed as the final menu row rather than the 900-kbit/s row.
+- displayPreference() creates five menu rows. The reviewed Smali constructs their labels programmatically rather than reading the titles array directly.
+- writeConfigurationValues() calls findIndexOfValue(), which returns the selected row position (0–4), not the numeric entry value. The controller then ORs that position with 0x8000. Therefore row 4 (900 kbit/s, position 3) is sent as 0x8003. This exactly matches the captured Bluetooth request and LOW_256 encoder state.
+- BluetoothA2dpConfigStore.setLhdcSpecificValue() stores the integer, and createCodecConfig() copies it unchanged into BluetoothCodecConfig.Builder.setCodecSpecific1(). No remapping occurs in this config-store class.
+- getCurrentA2dpSettingIndex() reads the low byte but clamps all values above 4 to menu row 4. A valid 0x8007 readback would therefore be displayed as the final Auto row instead of the 900-kbit/s row.
 
-This establishes that the Settings controller's forward and reverse mappings are inconsistent with the LHDC quality-index table. The precise content and ordering of the `bluetooth_a2dp_codec_lhdc_playback_quality_values` and summaries arrays have not yet been read from `resources.arsc`; their resource IDs alone do not reveal their items. Inspect those arrays before preparing a change. No Settings APK modification or re-signing has been performed.
+#### resources.arsc results
 
-Android 13 AOSP's `IBluetoothA2dp.aidl` annotates `setCodecConfigPreference` with both `BLUETOOTH_CONNECT` and `BLUETOOTH_PRIVILEGED`. The permission state on the target ROM still needs to be checked locally; do not assume a normal shell or third-party app can call the method.
+The APK's resources.arsc was successfully inspected with MT Manager's standard Arsc Editor. Arsc Editor+ returned “No a dex or arsc project” when opened on this APK resource table; the standard Arsc Editor is the correct mode for this inspection.
+
+| Resource ID | Resource | Extracted values |
+|---|---|---|
+| 0x7f030065 | bluetooth_a2dp_codec_lhdc_playback_quality_values | 32768, 32769, 32770, 32771, 32772 (0x8000–0x8004) |
+| 0x7f030064 | bluetooth_a2dp_codec_lhdc_playback_quality_titles | 256, 320, 500/560, 900 kbit/s, Best effort (Auto bit rate) |
+| 0x7f030063 | bluetooth_a2dp_codec_lhdc_playback_quality_summaries | Optimized for low latency; Optimized for connection quality; Balanced audio and connection quality; Optimized for audio quality; Best effort (Auto bit rate) |
+
+Each array has five entries. The entryValues are identifiers used by the preference; findIndexOfValue() returns their row position. Editing these five resource integers alone cannot repair the bug because the Smali code uses the position rather than the entry's numeric content.
+
+There is one point to resolve before the final mapping is coded: the extracted titles array says 320 kbit/s for its second row, while the previously reviewed displayPreference() Smali appears to construct the second visible title with 400 as its format argument. This controller does not directly read the titles array in that path. Confirm the actual second label shown by the live Developer-options menu (or inspect the referenced R$string entries) before choosing the second row's forward value:
+- If the live second row is 320 kbit/s, map menu positions 0–4 to LHDC quality indices [3, 4, 6, 7, 9].
+- If the live second row is 400 kbit/s, map menu positions 0–4 to [3, 5, 6, 7, 9].
+
+The remaining rows are consistent: 256 → index 3, 500/560 → index 6, 900 → index 7, and Auto → index 9. The paired reverse mapping should map index 3 to row 0; index 4 or 5 to row 1 (both may be accepted as aliases for an existing saved value); index 6 to row 2; index 7 to row 3; and index 9 to row 4. Unknown values should use the controller's default row rather than blindly treating every value above 4 as Auto.
+
+#### Required Settings-controller change (not implemented)
+
+1. In writeConfigurationValues(), keep findIndexOfValue() only to identify the selected row, validate that the position is in 0–4, then use an explicit five-entry row-to-quality-index mapping. Compose codecSpecific1 with the existing LHDC quality tag 0x8000 and the mapped index.
+2. In getCurrentA2dpSettingIndex(), validate the LHDC tag and use the inverse quality-index-to-row mapping. Do not clamp every index above 4 to row 4.
+3. Leave BluetoothA2dpConfigStore unchanged: its current pass-through behavior is correct.
+4. Do not modify the values array as a substitute for the Smali change. Do not change codecSpecific2, codecSpecific3, codecSpecific4, codec priority, audio offload properties, vendor libraries, or the encoder handle.
+5. Keep the 900-kbit/s claim unverified until the request, Bluetooth readback, and encoder runtime status all agree.
+
+No Settings APK modification, re-signing, or installation has been performed. A modified system Settings APK would no longer carry the original platform signature unless it could be signed with the ROM's trusted key; the current evidence does not establish a safe deployment route. Do not replace the live system APK or add this change to the Magisk module yet.
+The captured dumpsys package com.android.settings output confirms BLUETOOTH_CONNECT and BLUETOOTH_PRIVILEGED are granted to the system Settings package (granted=true). The shell_permissions.txt lookup failed because findstr could not open that file; this provides no evidence about shell permissions. A separate pm check-permission command is not available in this Android 13 shell. These findings do not establish that a normal third-party app or shell can call the privileged API.
 
 ## Why no forced-bitrate service is included
 
