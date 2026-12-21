@@ -135,7 +135,9 @@ The target LSPosed v2.2.3 (build 7982, released 2026-12-18) supports both legacy
 
 Source is located in `optional-lsposed/lhdc-bitrate-fix/`. It defines a regular Android APK module (not a Magisk ZIP), scoped only to `com.android.settings`. It hooks the ConfigStore setter for the forward mapping and the controller's current-index reader for the reverse mapping. The table is [3,5,6,7,9]. Old positional values 0–2 are retained as display aliases so settings saved by the unpatched controller do not suddenly display as Auto.
 
-The add-on is source-only and experimental at this stage: it has not been built, installed, or tested on the phone. The normal activation path is install APK → enable module in LSPosed Manager → confirm Settings-only scope → force-stop Settings or reboot. Scope metadata recommends Settings but does not silently enable the module.
+The optional LSPosed project is now buildable: GitHub Actions run 50860488595 completed successfully on 2026-12-21. The Gradle Java compilation, mapping unit-test task, APK assembly and artifact upload all passed. A debug APK was uploaded as the `LHDC-V5-Bitrate-Fix-debug` workflow artifact. It is not a signed public release and has not been installed or runtime-tested on the phone. The debug build does not use a project-maintained release signing key, so do not assume future APK builds can update it in place.
+
+The normal activation path is install APK → enable module in LSPosed Manager → confirm Settings-only scope → force-stop Settings or reboot. Scope metadata recommends Settings but does not silently enable the module.
 
 The main Magisk installer will not edit the LSPosed Manager database, force-enable modules, or install the add-on silently. There is no documented stable public switch for toggling a third-party module on from `customize.sh`. Publish a separately signed APK release asset after build and device validation; keep the base Magisk package independent.
 
