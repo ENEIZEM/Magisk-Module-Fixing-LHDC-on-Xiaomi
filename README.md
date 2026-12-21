@@ -1,45 +1,47 @@
 **Languages**: [English](README.md) | [Русский](README.ru.md)
 
-# Unified LHDC V5 Compatibility Module for Xiaomi (sweet)
+# LHDC V5 Fix for Xiaomi Redmi Note 12 Pro 4G (sweet)
 
-A device-specific Magisk module that combines the two tested LHDC compatibility changes for the Xiaomi Redmi Note 12 Pro 4G (`sweet`). An optional, disabled-by-default A2DP-offload property experiment is retained for diagnostics.
+A Magisk module and research project for enabling the existing LHDC V5 software-encoding path on the Xiaomi Redmi Note 12 Pro 4G. It combines three device-specific fixes: Xiaomi's LHDC feature flag, Qualcomm's LHDC V5 device whitelist, and the QTI A2DP audio-policy route.
 
 > [!WARNING]
-> **This package is built for one exact device/build:** Redmi Note 12 Pro 4G (`2209116AG`, codename `sweet`), Android 13 / SDK 33, HyperOS build `V816.0.34.0.THGMIXM`. Do not flash it on another Xiaomi model, a different codename, or another ROM build. The patched Qualcomm libraries are extracted from and matched to this exact build.
+> **The current package is verified only for this exact configuration:** Redmi Note 12 Pro 4G, model `2209116AG`, codename `sweet`, Qualcomm SM7150, Android 13 / SDK 33, HyperOS build `V816.0.34.0.THGMIXM`. Do not flash it on another device or ROM build. The Bluetooth libraries are build-specific.
 >
-> The module is experimental. Keep a way to disable Magisk modules from safe mode or recovery. It does not guarantee a 900 kbit/s LHDC link.
+> Keep a way to disable Magisk modules from recovery or safe mode. This release does not claim that 900 kbit/s is working.
 
 ## For users
 
-### What it does
+### What the module changes
 
-1. Applies a systemless patch to both ARM64 and ARM32 copies of Qualcomm `libbluetooth_qti.so`, changing the `is_support_lhdc5()` device-whitelist result so `sweet` is not rejected by that check.
-2. Rebuilds the active audio-policy XML as a Magisk overlay: removes the non-loadable legacy `a2dp` module and duplicate A2DP ports/routes from `primary`, then includes the vendor-provided `bluetooth_qti` audio policy.
-3. Keeps the old A2DP-offload property test as an **opt-in experiment**. It is off by default and does not change properties during a normal installation.
+1. **Xiaomi feature flag:** systemlessly overlays `/product/etc/device_features/sweet.xml` and changes only `support_lhdc=false` to `true`. It does not add or change `support_lhdc_offload`.
+2. **Qualcomm whitelist:** patches the ARM32 and ARM64 `libbluetooth_qti.so` so the `sweet` product is not rejected by the LHDC V5 device-support check.
+3. **A2DP routing:** removes the broken/unloadable legacy `a2dp` policy module and duplicate A2DP output declarations from `primary`, then includes the vendor's existing `bluetooth_qti` policy.
 
-The module does not replace the QTI audio HAL, add a new encoder, edit files directly in `/vendor`, modify VINTF, or enable LHDC hardware offload.
+All modifications are systemless Magisk overlays. The module does not write directly to `/vendor`, replace the QTI HAL, modify VINTF, add a new encoder, or change Bluetooth offload properties.
 
 ### Compatibility
 
-- Device: Xiaomi Redmi Note 12 Pro 4G, model `2209116AG`, codename `sweet`.
-- Build tested: `V816.0.34.0.THGMIXM`, Android 13 / SDK 33.
-- Headphones used for validation: OPPO Enco X3s.
-- Requires Magisk. Install from the Magisk app.
+- Device: Xiaomi Redmi Note 12 Pro 4G, `2209116AG`, `sweet`.
+- SoC: Qualcomm SM7150.
+- OS: Android 13 / SDK 33.
+- ROM build: `V816.0.34.0.THGMIXM`.
+- Tested headset: OPPO Enco X3s.
+- Requires Magisk 20.4 or newer.
 
 ### Installation
 
-1. Disable or remove the older separate modules before rebooting with this package: `lhdc5_sweet_whitelist_fix`, `lhdc_qti_policy_sweet`, and the experimental `lhdc_flag_test`. The installer also marks these known module IDs disabled when it finds them.
-2. Install the unified ZIP in **Magisk → Modules → Install from storage**.
-3. Reboot once installation completes.
+1. Disable or remove the older separate modules before installing: `lhdc5_sweet_whitelist_fix`, `lhdc_qti_policy_sweet`, and `lhdc_flag_test`. The installer marks these known module IDs disabled if it finds them.
+2. Install `LHDC_Xiaomi_Sweet.zip` from **Magisk → Modules → Install from storage**.
+3. Reboot.
 4. Reconnect the OPPO Enco X3s.
 
-Do not enable the old broken `LHDC_A2DP_Policy_Fix_sweet_v1.0` together with this module.
+Keep the earlier broken `LHDC_A2DP_Policy_Fix_sweet_v1.0` disabled. Do not enable multiple policy fixes at the same time.
 
-### How to check that LHDC V5 is active
+### How to check
 
-In Bluetooth settings, open the connected OPPO Enco X3s device card and check the HD-audio / codec line. It should indicate **LHDC V5** (the exact UI wording varies by ROM). This is a useful quick check, but the Developer options codec dropdown alone is not proof that the active encoder uses a particular quality mode.
+Open the Bluetooth details for the connected OPPO Enco X3s. Depending on the ROM interface, the device card may show **HD Audio** or the active codec. This is only a quick UI indication.
 
-For a stronger check, with the headphones connected and music playing, run:
+For a real status check, connect the headset, start music, and run:
 
 ```sh
 adb shell dumpsys bluetooth_manager | grep -E 'mCodecConfig:|Current Codec:|LHDC quality mode|LHDC transmission bitrate'
@@ -47,36 +49,48 @@ adb shell dumpsys media.audio_policy | grep -E 'bluetooth_qti|BT A2DP|Handle:'
 adb shell dumpsys media.audio_flinger | grep -E 'BLUETOOTH_A2DP|Output devices:|HAL format:'
 ```
 
-Expected signs are `codecName:LHDC V5`, `Current Codec: LHDC V5`, a non-zero `bluetooth_qti` HAL handle, and an active `AUDIO_DEVICE_OUT_BLUETOOTH_A2DP` output. The bitrate is reported separately by `LHDC quality mode` and `LHDC transmission bitrate`.
+Look for `codecName:LHDC V5`, `Current Codec: LHDC V5`, a non-zero handle for `bluetooth_qti`, and an active `AUDIO_DEVICE_OUT_BLUETOOTH_A2DP` output. The encoder's `LHDC quality mode` and `LHDC transmission bitrate` fields are the evidence for the actual quality mode. A label in Settings or Developer options is not enough.
 
-### Developer options and bitrate note
+### Developer options and bitrate
 
-The Android Developer options menu offers LHDC choices such as 256, 400, 500, 900 kbit/s and adaptive quality on this build. **Those controls are not reliable persistent bitrate controls on this phone.** Previous captures after selecting 900 showed actual encoder modes of 256 or 320 kbit/s instead. No 900 kbit/s session has yet been confirmed. Do not interpret “Best possible (adaptive bitrate)” or a visible 900 option as proof of the current transmitted bitrate.
+Developer options on the tested build expose LHDC choices such as 256, 400, 500/560 and 900 kbit/s, plus adaptive quality. **Selecting one of these items does not prove that the encoder accepted it or retained it after reconnect/reboot.**
 
-The next bitrate work is tracked separately in [the research notes](docs/RESEARCH.md). The module's current proven scope is LHDC V5 availability and working A2DP routing—not a fixed bitrate.
+The latest capture reports LHDC V5 at 48 kHz / 24-bit / stereo, but the actual encoder mode is **LOW_256 / 256000 bit/s**. A 900 kbit/s session has not yet been confirmed. The current research and the next safe investigation steps are documented in [Research](docs/RESEARCH.md).
+
+### A2DP hardware offload warning
+
+Do not confuse the Developer options item **“Disable Bluetooth A2DP hardware offload”** with the separate Magisk experiment that forced `persist.bluetooth.a2dp_offload.disabled=true`.
+
+The forced property changed `A2dpOffloadEnabled` to false and caused the music output route to stop working on this phone. Reverting the property restored sound. That experiment is **not part of this module**. The module leaves offload-related properties untouched. The tested LHDC session used the software encoder even while the general A2DP offload service state was enabled.
 
 ### Rollback
 
-Disable this module in Magisk and reboot. The patched libraries and audio-policy file are systemless overlays; the underlying vendor files are not overwritten. If Bluetooth or audio behaves incorrectly, disable this module first. Remove or disable the old standalone modules rather than enabling two policy fixes at once.
-
-### Optional offload-property experiment
-
-`module/offload_flag_test.conf` contains `0` by default. Changing it to `1` enables the preserved `resetprop` experiment for `persist.bluetooth.a2dp_offload.disabled`. This is not part of the verified LHDC fix and can affect other Bluetooth codecs. Leave it at `0` unless explicitly testing that property and recording before/after state.
+Disable this module in Magisk and reboot. The feature XML, patched libraries and audio-policy file are systemless overlays; original vendor files are not overwritten. If audio routing fails, disable this module before trying any other audio modification.
 
 ## For developers
 
-- [Developer notes and reproducible binary patch](docs/DEVELOPER.md)
-- [Research log and diagnostic chronology](docs/RESEARCH.md)
+- [Developer notes and binary patch details](docs/DEVELOPER.md)
+- [Research log, failed experiments and current bitrate status](docs/RESEARCH.md)
 - [Porting checklist](docs/PORTING.md)
 - [Changelog](CHANGELOG.md)
 - [Custom project license](LICENSE)
 
-The Qualcomm shared libraries are vendor-proprietary binaries. They are intentionally **not committed to this public source repository**. The build tool takes the exact original libraries pulled from the target phone, checks their SHA-256 hashes, applies the documented instruction patches, verifies the patched hashes, and packages them into the installable ZIP. See the developer notes.
+The Qualcomm libraries are proprietary vendor binaries and are not committed as public source files. The patcher requires the original libraries from the exact tested firmware, checks their SHA-256 hashes, applies the instruction changes and verifies the output hashes. See the developer notes before attempting a port.
 
 ## Updates
 
-The module points Magisk's update checker to `update.json`. The ZIP URL is configured for the project's GitHub Releases. An update becomes available through Magisk only after the maintainer publishes the matching ZIP asset under the documented release filename.
+Magisk reads the update metadata from [update.json](update.json). The configured release asset is `LHDC_Xiaomi_Sweet.zip`; the project release page must contain that asset for in-app updates to work.
 
-## Credits
+## Screenshots
 
-Project owner and device tester: **ENEIZEM**. AI-assisted research, documentation and tooling contribution: **OpenAI ChatGPT**. Qualcomm and Android components remain the property of their respective rights holders.
+The first image shows the selected LHDC V5 codec, 48 kHz and 24-bit settings on the tested build. The second image shows the available LHDC quality choices. These screenshots document the UI, not the measured transmission bitrate.
+
+![Bluetooth developer settings](docs/images/developer-options-codec.jpg)
+
+![LHDC quality choices](docs/images/lhdc-bitrate-choices.jpg)
+
+## Contact and support
+
+[Telegram: @ENEIZEM](https://t.me/ENEIZEM) · [Support the project](https://www.donationalerts.com/r/eneizem)
+
+**Project:** ENEIZEM & OpenAI ChatGPT. Qualcomm, Xiaomi, Savitech and OPPO names and components remain subject to their respective owners' rights.
