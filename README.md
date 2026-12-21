@@ -58,7 +58,7 @@ Developer options show fixed LHDC quality choices and an adaptive option. Static
 
 ### Optional bitrate-fix add-on
 
-A separate LSPosed APK is being developed for the Settings menu-index bug. It is not included in the base Magisk ZIP and must be installed and enabled manually in LSPosed Manager, scoped only to `com.android.settings`. It is experimental and not yet runtime-validated. See [the optional module source and instructions](optional-lsposed/lhdc-bitrate-fix/README.md).
+A separate LSPosed APK is being developed for the Settings menu-index bug. It is not included in the base Magisk ZIP and must be installed and enabled manually in LSPosed Manager, scoped only to `com.android.settings`. Its debug APK compiled and its mapping unit tests passed in GitHub Actions run 50860488595, but it has not yet been installed or runtime-validated. The debug build is for a first test, not a permanent update channel. See [the optional module source and instructions](optional-lsposed/lhdc-bitrate-fix/README.md).
 
 ### Rollback
 
