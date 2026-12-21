@@ -44,7 +44,7 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
         }
 
         log("supported sweet build detected; waiting for LHDC classes");
-        installClassLoadObserver();
+        installClassLoadObservers();
     }
 
     private static boolean isSupportedBuild() {
@@ -54,39 +54,74 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
                 && Build.VERSION.SDK_INT == TARGET_SDK;
     }
 
-    private static void installClassLoadObserver() {
+    private static void installClassLoadObservers() {
+        boolean oneArgInstalled = installClassLoadObserver(
+                "loadClass(String)", new Class<?>[]{String.class});
+        boolean twoArgInstalled = installClassLoadObserver(
+                "loadClass(String, boolean)", new Class<?>[]{String.class, boolean.class});
+
+        log("class-load observers status: loadClass(String)=" + oneArgInstalled
+                + ", loadClass(String, boolean)=" + twoArgInstalled);
+        if (!oneArgInstalled && !twoArgInstalled) {
+            log("ERROR: no ClassLoader loadClass observer could be installed");
+        }
+    }
+
+    private static boolean installClassLoadObserver(
+            final String overload, Class<?>[] parameterTypes) {
         try {
+            Object[] hookArgs = new Object[parameterTypes.length + 1];
+            for (int i = 0; i < parameterTypes.length; i++) {
+                hookArgs[i] = parameterTypes[i];
+            }
+            hookArgs[parameterTypes.length] = new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.hasThrowable()) {
+                        return;
+                    }
+
+                    Object nameArg = param.args[0];
+                    Object result = param.getResult();
+                    if (!(nameArg instanceof String) || !(result instanceof Class<?>)) {
+                        return;
+                    }
+
+                    String className = (String) nameArg;
+                    Class<?> loadedClass = (Class<?>) result;
+                    onClassLoaded(className, loadedClass, overload);
+                }
+            };
+
             XposedHelpers.findAndHookMethod(
-                    ClassLoader.class,
-                    "loadClass",
-                    String.class,
-                    boolean.class,
-                    new XC_MethodHook() {
-                        @Override
-                        protected void afterHookedMethod(MethodHookParam param) {
-                            if (param.hasThrowable()) {
-                                return;
-                            }
-
-                            Object nameArg = param.args[0];
-                            Object result = param.getResult();
-                            if (!(nameArg instanceof String) || !(result instanceof Class<?>)) {
-                                return;
-                            }
-
-                            String className = (String) nameArg;
-                            Class<?> loadedClass = (Class<?>) result;
-
-                            if (className.endsWith(CONFIG_STORE_SUFFIX)) {
-                                installConfigStoreHook(loadedClass);
-                            } else if (className.endsWith(CONTROLLER_SUFFIX)) {
-                                installControllerHook(loadedClass);
-                            }
-                        }
-                    });
-            log("class-load observer installed");
+                    ClassLoader.class, "loadClass", hookArgs);
+            log("observer installed for ClassLoader." + overload);
+            return true;
         } catch (Throwable t) {
-            log("failed to install class-load observer: " + t);
+            log("failed to install observer for ClassLoader." + overload + ": " + t);
+            return false;
+        }
+    }
+
+    private static void onClassLoaded(
+            String className, Class<?> loadedClass, String overload) {
+        if (className.endsWith(CONFIG_STORE_SUFFIX)) {
+            log("target class detected: " + className + " via " + overload);
+            installConfigStoreHook(loadedClass);
+            return;
+        }
+
+        if (className.endsWith(CONTROLLER_SUFFIX)) {
+            log("target class detected: " + className + " via " + overload);
+            installControllerHook(loadedClass);
+            return;
+        }
+
+        String lowerName = className.toLowerCase(java.util.Locale.ROOT);
+        if (lowerName.contains("lhdc") || lowerName.contains("a2dpconfigstore")) {
+            ClassLoader loader = loadedClass.getClassLoader();
+            log("LHDC-related class observed: " + className
+                    + "; loader=" + (loader == null ? "bootstrap" : loader.getClass().getName()));
         }
     }
 
@@ -211,7 +246,7 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
     }
 
     private static String hex(int value) {
-        return String.format("%04X", value & 0xFFFF);
+        return String.format("04X", value & 0xFFFF);
     }
 
     private static void log(String message) {
