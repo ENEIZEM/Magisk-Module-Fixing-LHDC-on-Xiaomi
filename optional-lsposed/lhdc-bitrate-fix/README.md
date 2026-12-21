@@ -7,7 +7,7 @@ This is a separate, optional Xposed module for the tested target:
 - HyperOS V816.0.34.0.THGMIXM
 - OPPO Enco X3s
 
-It corrects the Settings preference mapping bug and includes read-only diagnostics in the Bluetooth service process. It does not modify or re-sign Settings.apk.
+It corrects the Settings preference mapping bug and includes read-only diagnostics in Settings and the Bluetooth service process. It does not modify or re-sign Settings.apk.
 
 ## Mapping
 
@@ -28,16 +28,18 @@ The reverse readback is mapped to the corresponding menu row. Values 0–2 are r
 In **com.android.settings**, the module logs:
 - process name, PID/UID, ROM identity and application ClassLoader;
 - both ClassLoader.loadClass overloads and direct probes for known Bluetooth Settings classes;
-- writeConfigurationValues arguments;
-- setLhdcSpecificValue input and transformed value;
+- ConfigStore setter input and mapped value;
 - createCodecConfig result;
-- getCurrentA2dpSettingIndex codecSpecific1 and mapped menu row.
+- the actual BluetoothA2dp.setCodecConfigPreference(BluetoothDevice, BluetoothCodecConfig) call, full codec parameters, throwable and short caller stack.
 
 In **com.android.bluetooth**, the module installs read-only hooks for:
+- A2dpService.setCodecConfigPreference(BluetoothDevice, BluetoothCodecConfig);
+- A2dpCodecConfig.setCodecConfigPreference(...), including the current configuration, requested configuration, selectable capability list and Android's isCodecConfigSelectable result;
+- A2dpNativeInterface.setCodecConfigPreference(...), including the array sent toward native;
 - A2dpStateMachine.processCodecConfigEvent(BluetoothCodecStatus), logging incoming, previous and resulting codec configurations;
 - A2dpService.codecConfigUpdated, logging the codec configuration and broadcast flag.
 
-The Bluetooth-process hooks do not modify arguments or results. They are for observing whether the request from Settings reaches the Bluetooth service and what configuration the service subsequently keeps.
+The Bluetooth-process hooks do not modify arguments or results. They are intended to locate the first stage where a Settings request is absent, rejected, or not reflected in the active codec state.
 
 ## Installation and activation
 
@@ -64,8 +66,8 @@ No LSPosed module manager database is edited. The Magisk installer does not sile
 
 ## Validation status
 
-GitHub Actions has previously completed Java compilation, mapping unit tests, APK assembly and artifact upload. The current diagnostics build still needs a successful build and runtime testing on the target phone.
+The 0.2.0 diagnostics build compiled, passed mapping unit tests, assembled and uploaded. The 0.3.0 request-path build still needs CI validation and runtime testing on the target phone.
 
 This is a debug-signed test build, not a stable release. A later build with a different signature may require uninstalling the previous debug APK first.
 
-Do not treat 900 kbit/s as confirmed until the Settings request, Bluetooth-process readback and encoder runtime logs all agree.
+Do not treat 900 kbit/s as confirmed until the Settings API request, Bluetooth service/native handoff, resulting codec state and encoder runtime logs all agree.
