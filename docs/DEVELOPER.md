@@ -121,6 +121,14 @@ Install the resulting APK as a normal Android app, then manually enable it in LS
 
 Do not attempt to automate LSPosed Manager by modifying its private database or internal files from the Magisk installer. The add-on should be published as a separate APK release asset only after build and device testing. It must not be silently installed or activated by the base Magisk module.
 
+
+
+### Build and test status
+
+GitHub Actions run 50860488595 completed successfully on 2026-12-21. Gradle compilation, mapping unit tests, APK assembly, and artifact upload passed. The generated APK is a debug build, not a release-signed package. It has not been installed or runtime-tested on the target device. A stable project release key has not yet been configured; a later APK signed by a different key may require uninstalling the test build before installation.
+
+After activation, inspect LSPosed Manager logs for the `[LHDC-V5-Bitrate-Fix]` tag. Expected messages include successful attachment to the supported build, installation of both method hooks, and forward/reverse mapping messages. Absence of the hook messages means the module has not been verified active.
+
 ## Sources
 
 - [Magisk module guide](https://topjohnwu.github.io/Magisk/guides.html)
