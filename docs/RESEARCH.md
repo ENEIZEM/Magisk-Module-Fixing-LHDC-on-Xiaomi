@@ -95,21 +95,17 @@ This mapping is useful for interpreting the codec-specific field, but the phone'
 
 ### Captured attempts before the current pending bitrate work
 
-| Capture | Requested UI state | Runtime codec-specific value | Encoder state |
+| Test action | Requested UI choice | Runtime codec-specific value | Encoder state |
 |---|---|---:|---|
-| after900_* | 900 kbit/s | 0x8003 | LOW_256 / 256000 |
-| negotiate900_* after Bluetooth restart | 900 kbit/s attempt | 0x8004 | LOW_320 / 320000 |
-| 900reboot_* after reboot and reconnect | attempted 900, later UI showed adaptive | 0x8004 | LOW_320 / 320000 |
+| First fixed-quality attempt | 900 kbit/s | 0x8003 | LOW_256 / 256000 |
+| After Bluetooth service restart | attempted 900 | 0x8004 | LOW_320 / 320000 |
+| After reboot and reconnect | attempted 900, later UI showed adaptive | 0x8004 | LOW_320 / 320000 |
+| Latest immediate selection test | 900 kbit/s | 0x8003 (API request and native callback) | LOW_256 / 256000 |
 
-In the earlier after900 snapshot, codec priority was 1000000. That is a codec-priority field, not a 1-Mbit/s bitrate. After the later Bluetooth restart, the priority was 20001, the ordinary LHDC V5 codec priority, while the actual quality was LOW_320.
-
-The screenshots clarified the exact visible options, but none of the previously inspected runtime states showed both codecSpecific1=0x8007 and the encoder reporting HIGH / 900000. Therefore a working 900-kbit/s session was not established. The reason the UI request was not reflected remains unresolved: the UI may not be issuing the preference expected by the vendor stack, a reconnect may restore the negotiated default, the peer/stack may clamp the setting, or the vendor encoder may limit selectable modes. Do not patch 0x8007 into memory or a file without confirming the supported API and response; doing so could leave the phone and headset with inconsistent expectations.
-
-The newest lhdc_900_apply.txt and lhdc_900_now.txt captures are analysed in section 11 below.
-
+The codec priority value 1000000 is not a bitrate. It is a priority/override value. The measurements show why a menu label alone is not proof of the active transmission rate.
 ## 6. Failed experiment: persistent A2DP offload property (not the LHDC feature flag)
 
-A separate, temporary test module (previously named `lhdc_flag_test`) ran:
+A separate, temporary property experiment ran:
 
 ~~~sh
 resetprop -n -p persist.bluetooth.a2dp_offload.disabled true
@@ -146,13 +142,13 @@ adb shell dumpsys bluetooth_manager > bluetooth.txt
 adb shell dumpsys bluetooth_manager | grep -E 'mCodecConfig:|codecName:|mCodecSpecific1|Current Codec:|LHDC quality mode|LHDC transmission bitrate'
 adb logcat -c
 # Choose one fixed quality option, then capture soon after while music plays:
-adb logcat -d -v threadtime > lhdc_apply_logcat.txt
+adb logcat -d -v threadtime > lhdc_preference_capture.txt
 ~~~
 
 Windows CMD filtering of a captured log:
 
 ~~~bat
-findstr /I "setCodecConfigPreference A2dpService A2dpCodecConfig codecSpecific LHDC" lhdc_apply_logcat.txt
+findstr /I "setCodecConfigPreference A2dpService A2dpCodecConfig codecSpecific LHDC" lhdc_preference_capture.txt
 ~~~
 
 The logs should be captured immediately after selecting the fixed quality while music plays. A Bluetooth reconnect before the snapshot may replace the requested configuration.
@@ -226,40 +222,48 @@ The inspected NLSound Vendor Hi-Fi step affected `support_lhdc_offload`, not the
 
 The Developer options item to disable Bluetooth A2DP hardware offload did not give us a useful LHDC result; an early Bluetooth dump continued to show `A2dpOffloadEnabled: true`. The separate Magisk property test `persist.bluetooth.a2dp_offload.disabled=true` did flip the general state to false, but it broke phone-to-headphone music routing. Restoring false recovered playback. Do not copy that property experiment into a module or interpret it as a prerequisite for LHDC software encoding.
 
-### Newest bitrate capture (21 December 2026): the actual 900reboot_* files
+### Latest immediate 900-kbit/s selection test (21 December 2026)
 
-The four files in the companion `ENEIZEM/lhdc` repository are `900reboot_bluetooth.txt`, `900reboot_policy.txt`, `900reboot_flinger.txt` and `900reboot_logcat.txt`. They supersede the incorrect `lhdc_900_now.txt` / `lhdc_900_apply.txt` filenames mentioned in an earlier draft of this document; those files are not present in the repository.
+With Enco X3s connected and music playing, the user selected the Developer-options item labelled 900 kbit/s, then captured a Bluetooth dump and filtered logcat. The public research record keeps only relevant values and conclusions; full diagnostic files are not included here.
 
-The Bluetooth dump shows an active LHDC V5 connection and playback (`mIsPlaying: true`) at 48 kHz / 24-bit / stereo. The negotiated fields are `mCodecSpecific1=32772 (0x8004)` and `mCodecPriority=20001`. The encoder status is `LOW_320` / `320000` bit/s, not 900 kbit/s. A2DP TxQueue flush/dropout/underflow counters are zero in that snapshot.
+The key finding is that **the A2DP preference API was called**. `BluetoothA2dp.setCodecConfigPreference()` appears at 18:28:20.100; `A2dpService` logs the received configuration at 18:28:20.103; and the JNI/native preference call appears at 18:28:20.106. This corrects the earlier statement that no API call had been observed.
 
-The audio-policy dump shows `bluetooth_qti` loaded with handle 34, an available `BT A2DP Out` device and a selected Bluetooth A2DP route. AudioFlinger has an output thread routed to `AUDIO_DEVICE_OUT_BLUETOOTH_A2DP`. This confirms that the QTI routing fix remains active in this capture.
+However, the submitted configuration contained:
+- LHDC V5, codec type 19;
+- `mCodecPriority=1000000` (priority, not bitrate);
+- sample rate and bits per sample = NONE, stereo;
+- `mCodecSpecific1=32771 (0x8003)`;
+- `mCodecSpecific2=49152 (0xC000)`, whose meaning is not independently decoded here.
 
-The logcat provides a more useful clue than the earlier snapshots. The LHDC V5 encoder initializes with `sample_rate=48000`, `pcm_fmt=24`, `peer_mtu=667`, `mtu=665`, `maxBitRateIdx=7`, `minBitRateIdx=0`, but `quality_mode=LOW_320(4)`. Immediately afterward, the encoder library logs `lhdcv5BT_set_bitrate: Update target bitrate(LHDCV5_QUALITY_LOW4)`. It then logs 4,807 packet-output events of `frames(2)` and `len(404)`. Thus the encoder is not merely displaying a codec label: it receives PCM and emits LHDC V5 packets, with its target explicitly set to quality index 4.
+The LHDC V5 quality-index table used in this research maps `0x8003` to index 3 / LOW_256, while index 7 / HIGH maps to 900 kbit/s. The request did not contain `0x8007`.
 
-The observed `maxBitRateIdx=7` is significant: the encoder configuration for this session exposes index 7 as its upper allowed index, while the actual target passed to `lhdcv5BT_set_bitrate` is index 4. That does not prove the earbuds accept a stable 900-kbit/s stream, but it makes a simple “the encoder only allows 320” explanation less likely. The next investigation should trace where the A2DP codec configuration is converted into the encoder's `quality_mode`, and why this session carried `0x8004` instead of `0x8007`.
+A few milliseconds later, the vendor parser reported peer minimum/maximum bitrate (64 and 1000 kbit/s) and printed `final quality mode(0x07) = HIGH (900 Kbps)`. This intermediate line must not be treated as proof of the active stream: the same processing sequence logs the resulting codec configuration with `codec_specific_1=32771`, and the A2DP callback returns the same `0x8003`. The Bluetooth dump after the request also reports:
+- `mIsPlaying: true`, LHDC V5, 48 kHz / 24-bit / stereo;
+- `mCodecSpecific1=0x8003`, `mCodecSpecific2=0xC000`;
+- encoder status `LOW_256`, transmission bitrate `256000` bit/s;
+- PCM expected/actual read counts and bytes match, and A2DP TxQueue flush/dropout/underflow counters are zero.
 
-The same logcat contains early `BluetoothAudio HAL is not enabled` messages during connection setup; later lines show the Bluetooth audio HAL stream opening and the LHDC encoder producing packets, so those early messages are not evidence that the final session stayed inactive. It also repeatedly says `LHDC not enabled in offload currently`, while the service dump says `A2dpOffloadEnabled: true`. These statements are compatible: the generic A2DP offload state can be enabled while LHDC itself uses the software encoder. No `setCodecConfigPreference` method-name log was found, but absence of that log does not prove the Settings API was not called.
+The strongest supported conclusion is: **the 900-kbit/s menu choice triggered the preference API, but the Bluetooth service received and read back a LOW_256 configuration; a sustained 900-kbit/s stream was not achieved.** The vendor parser's HIGH/900 line is an intermediate capability/configuration result, not a measured encoder bitrate. Why the visible menu item produced `0x8003` remains unknown: the cause could be an OEM Developer-options mapping or a transformation in the vendor codec-config parser. We cannot yet assign responsibility to one layer.
 
-**Conclusion:** the 900reboot capture proves a stable, working LHDC V5 software-encoding session at 320 kbit/s with the QTI A2DP route. It does not prove 900 kbit/s. New clue: encoder max index 7, actual target index 4. Do not hardcode `0x8007` until the preference-to-native-stack path and peer negotiation have been traced.
-
+The earlier route validation remains relevant: the QTI audio-policy path and Bluetooth A2DP playback worked, and generic `A2dpOffloadEnabled: true` does not mean LHDC itself was offloaded. The LHDC-specific logs identify the software-encoder path. The newest filtered log did not include the lower-level `lhdcv5BT_enc` / encoder tags, so it did not capture a bitrate-setter call. The encoder's runtime state in the Bluetooth dump remains the decisive evidence.
 ### Why the Developer options codec choice resets
 
-The AOSP A2DP Developer options controller does not persist the selected codec configuration to permanent storage: when the Bluetooth service reconnects, it re-initializes its temporary config store from the current negotiated configuration. When the user chooses a quality, Settings builds a codec config and calls `BluetoothA2dp.setCodecConfigPreference()`; it then optimistically updates the displayed preference. When the Bluetooth service reconnects, the controller reads the current negotiated codec config again and updates the UI from that actual state. This is a source-level explanation for why the selection is transient and can revert after Bluetooth-service reconnect or reboot. It does not by itself explain why a 900 kbit/s selection becomes 256/320 kbit/s; the latter still requires tracing the exact requested value and the vendor stack's applied configuration.
+The AOSP A2DP Developer-options controller does not persist the selected codec configuration to permanent storage: when the Bluetooth service reconnects, it re-initializes its temporary config state from the currently negotiated configuration. The new log confirms that Settings did call `BluetoothA2dp.setCodecConfigPreference()`, but in this test it sent `0x8003`, not `0x8007`. This gives us a more precise lead than the earlier assumption that the API might not have been called: next we must determine why the visible 900-kbit/s choice produced a `0x8003` request, and then verify the encoder's actual target after the native callback.
 
-The Android Bluetooth API documents `setCodecConfigPreference()` as a hidden/System API guarded by `BLUETOOTH_CONNECT` and `BLUETOOTH_PRIVILEGED` (or an eligible Companion Device Manager association). A normal third-party app or plain ADB shell therefore cannot be assumed to have permission to call it. We have not yet implemented a persistence hook in this Magisk module; the next step is to identify where the preference is lost and whether it can be safely re-applied through a privileged system API after each connection.
+The Android Bluetooth API documents `setCodecConfigPreference()` as a hidden/System API guarded by `BLUETOOTH_CONNECT` and `BLUETOOTH_PRIVILEGED` (or an eligible Companion Device Manager association). A normal third-party app or plain ADB shell therefore cannot be assumed to have permission to call it. We have not implemented a persistence hook. Before attempting persistence, we must resolve the incorrect request value and prove that a 900-kbit/s target can be applied and read back by the vendor stack.
 
 AOSP source references: [A2DP Developer options controller](https://android.googlesource.com/platform/packages/apps/Settings/%2B/fdb5a1ce2a428a5ccd789b35fd79aee30bd4d98d/src/com/android/settings/development/AbstractBluetoothA2dpPreferenceController.java) and [BluetoothA2dp.setCodecConfigPreference API](https://android.googlesource.com/platform/packages/modules/Bluetooth/%2B/57b823f4f7/framework/java/android/bluetooth/BluetoothA2dp.java).
 
 
 ### What the AOSP path says about requesting a fixed quality
 
-In the current `900reboot_bluetooth.txt` dump, the LHDC V5 entry in `mCodecsSelectableCapabilities` reports codec type 19, 48 kHz / 24-bit / stereo, `mCodecSpecific1=0x8004` and `mCodecSpecific3=1`. This selectable-capability record does not expose the headset's quality range in this snapshot.
+In an earlier reconnect capture, the LHDC V5 selectable-capability record reported codec type 19, 48 kHz / 24-bit / stereo and `mCodecSpecific1=0x8004`. The latest immediate-choice test is more informative: it shows the Settings payload and native callback both carrying `0x8003`.
 
 In the AOSP implementation, `BluetoothCodecStatus.isCodecConfigSelectable()` checks codec type, sample rate, bit depth and channel mode. It does not compare `codecSpecific1..4`. `A2dpCodecConfig.setCodecConfigPreference()` then passes a configuration that passes this Java check to the native A2DP stack. Therefore a request using the same LHDC V5 / 48 kHz / 24-bit / stereo tuple but `codecSpecific1=0x8007` could theoretically pass this Java-level validation. This does **not** prove that the Qualcomm native stack, Savitech encoder or headset will accept and retain 900 kbit/s.
 
 Important limitation: `BluetoothA2dp.setCodecConfigPreference()` is a hidden/System API that requires `BLUETOOTH_CONNECT` and `BLUETOOTH_PRIVILEGED`, or an eligible Companion Device Manager association. A plain ADB shell is therefore not a reliable way to invoke the same API as the Settings app.
 
-The next safe experiment is not to patch binaries or write random properties. It is to call this API from a privileged system context: read the current configuration for the connected Enco X3s, change only the quality index in `codecSpecific1` to 7 (preserve the other codecSpecific fields), submit the preference, and separately verify the configuration read-back and actual encoder mode. A successful `0x8007` read-back is not a substitute for an encoder status of `HIGH / 900000`.
+The next safe step is to understand why Settings sends `0x8003` when the user selects 900 kbit/s. Only after that mapping is understood should we separately test a deliberately constructed `0x8007` preference, preserving all other fields, and check both the native read-back and actual encoder status. A successful `0x8007` read-back alone is not proof of a sustained `HIGH / 900000` encoder stream.
 
 AOSP references: [BluetoothCodecStatus.isCodecConfigSelectable](https://android.googlesource.com/platform/frameworks/base/%2B/a890d7b328dc436999d7de4f8a1dc3337b5c7944/core/java/android/bluetooth/BluetoothCodecStatus.java), [A2dpCodecConfig.setCodecConfigPreference](https://android.googlesource.com/platform/packages/modules/Bluetooth/%2B/43ebbf5565851af3e0de28b2089af7c98ad07c65/android/app/src/com/android/bluetooth/a2dp/A2dpCodecConfig.java), [Developer Options controller](https://android.googlesource.com/platform/packages/apps/Settings/%2B/android12-release/src/com/android/settings/development/bluetooth/AbstractBluetoothDialogPreferenceController.java), [BluetoothA2dp API permissions](https://android.googlesource.com/platform/packages/modules/Bluetooth/%2B/refs/heads/main/framework/java/android/bluetooth/BluetoothA2dp.java).
 
@@ -267,12 +271,12 @@ AOSP references: [BluetoothCodecStatus.isCodecConfigSelectable](https://android.
 
 The encoder library exposes functions including `lhdcv5BT_set_bitrate` and `lhdcv5BT_get_bitrate`, and the stack contains references to `lhdcv5BT_get_handle`. The setter takes a live encoder handle and a quality index; the handle lifecycle and callable interface in this exact vendor build have not yet been verified. Calling it with a guessed pointer or patching a config field blindly could crash Bluetooth or leave the phone and headset with mismatched configurations.
 
-Android's `BluetoothA2dp.setCodecConfigPreference()` is a hidden/System API guarded by `BLUETOOTH_PRIVILEGED`. A regular third-party app or plain ADB shell is not automatically allowed to call it. The next step is to trace the Developer options preference through Android Settings → Bluetooth service → native codec config, and inspect where the selected 900 request becomes 256/320. Only then should a persistent bitrate policy be implemented.
+Android's `BluetoothA2dp.setCodecConfigPreference()` is a hidden/System API guarded by `BLUETOOTH_PRIVILEGED`. A regular third-party app or plain ADB shell is not automatically allowed to call it. The API call is now confirmed. The next step is to trace how the OEM Developer-options selection becomes a `0x8003` payload, then verify the encoder's bitrate-setting call. Only then should a persistent bitrate policy be implemented.
 
 ### Current state for context handoff
 
 - Fix 1: `support_lhdc=true` overlay — included in the main module.
 - Fix 2: Qualcomm ARM32/ARM64 whitelist patch — included.
 - Fix 3: corrected QTI AudioPolicy route — included; Bluetooth headphone sound works.
-- Fix 4: fixed bitrate — still unresolved; latest measurement 256 kbit/s, previous capture 320 kbit/s; no 900 kbit/s proof.
+- Fix 4: fixed bitrate — still unresolved; latest measurement 256 kbit/s, earlier reconnect captures measured 320 kbit/s; no sustained 900 kbit/s proof. The newest test confirms the preference API was called, but its payload and native callback both contained `0x8003`.
 - Old offload-property service and the early broken audio-policy ZIPs must remain disabled/unused.

@@ -93,21 +93,17 @@
 
 ### Ранее полученные попытки до текущего анализа битрейта
 
-| Снимок | Выбранный UI-пункт | Runtime codec-specific | Состояние энкодера |
+| Действие | Выбранный пункт меню | Runtime codec-specific | Состояние энкодера |
 |---|---|---:|---|
-| after900_* | 900 кбит/с | 0x8003 | LOW_256 / 256000 |
-| negotiate900_* после перезапуска Bluetooth | попытка 900 | 0x8004 | LOW_320 / 320000 |
-| 900reboot_* после перезагрузки и подключения | попытка 900, позже UI вернулся на адаптивное | 0x8004 | LOW_320 / 320000 |
+| Первая попытка фиксированного качества | 900 кбит/с | 0x8003 | LOW_256 / 256000 |
+| После перезапуска Bluetooth-службы | попытка 900 | 0x8004 | LOW_320 / 320000 |
+| После перезагрузки и повторного подключения | попытка 900, позже UI показал адаптивный режим | 0x8004 | LOW_320 / 320000 |
+| Последний немедленный тест после выбора 900 | 900 кбит/с | 0x8003 (запрос и native callback) | LOW_256 / 256000 |
 
-В раннем after900 приоритет кодека был 1000000. Это поле codec priority, а не битрейт 1 Мбит/с. После перезапуска Bluetooth приоритет был 20001 — обычный приоритет LHDC V5, а качество при этом было LOW_320.
-
-Скриншоты уточнили подписи реальных вариантов, но ни в одном ранее рассмотренном runtime-состоянии одновременно не было codecSpecific1=0x8007 и HIGH / 900000 в статусе энкодера. Значит, работающая сессия 900 кбит/с не была доказана. Почему запрос UI не отражался, пока неизвестно: UI может не отправлять ожидаемое vendor-стеку значение; переподключение может восстановить согласованный default; стек или наушники могут ограничивать режим; либо vendor-энкодер ограничивает варианты. Нельзя вслепую записывать 0x8007 в память или файл: это может рассогласовать ожидания телефона и наушников.
-
-Последние файлы lhdc_900_apply.txt и lhdc_900_now.txt уже разобраны в разделе 11 ниже.
-
+Приоритет кодека `1000000` — не битрейт. Это значение приоритета/переопределения. Эти замеры показывают, почему надпись пункта меню сама по себе не доказывает текущую скорость передачи.
 ## 6. Неудачный эксперимент: persistent A2DP offload property (не feature flag LHDC)
 
-Отдельный временный тестовый модуль (ранее с ID `lhdc_flag_test`) выполнял:
+Отдельный временный эксперимент со свойством выполнял:
 
 ~~~sh
 resetprop -n -p persist.bluetooth.a2dp_offload.disabled true
@@ -144,13 +140,13 @@ adb shell dumpsys bluetooth_manager > bluetooth.txt
 adb shell dumpsys bluetooth_manager | grep -E 'mCodecConfig:|codecName:|mCodecSpecific1|Current Codec:|LHDC quality mode|LHDC transmission bitrate'
 adb logcat -c
 # Выбрать фиксированное качество, затем сразу снять журнал во время музыки:
-adb logcat -d -v threadtime > lhdc_apply_logcat.txt
+adb logcat -d -v threadtime > lhdc_preference_capture.txt
 ~~~
 
 Фильтрация лога в Windows CMD:
 
 ~~~bat
-findstr /I "setCodecConfigPreference A2dpService A2dpCodecConfig codecSpecific LHDC" lhdc_apply_logcat.txt
+findstr /I "setCodecConfigPreference A2dpService A2dpCodecConfig codecSpecific LHDC" lhdc_preference_capture.txt
 ~~~
 
 Снимки нужно делать сразу после выбора фиксированного качества, пока играет музыка. Переподключение Bluetooth до снимка может заменить запрошенную конфигурацию.
@@ -224,40 +220,48 @@ adb shell su -c "find /vendor /odm /system /product -iname '*lhdc*' 2>/dev/null"
 
 Пункт Developer options для отключения аппаратной разгрузки Bluetooth A2DP не дал полезного результата по LHDC; ранний Bluetooth dump продолжал показывать `A2dpOffloadEnabled: true`. Отдельный Magisk-тест свойства `persist.bluetooth.a2dp_offload.disabled=true` действительно переключил общий статус в false, но после этого перестал идти музыкальный звук с телефона на наушники. Возврат свойства в false восстановил воспроизведение. Не переносите этот property-тест в модуль и не считайте его необходимым условием программного LHDC.
 
-### Последний замер битрейта (21 декабря 2026): реальные файлы 900reboot_*
+### Последний немедленный тест выбора 900 кбит/с (21 декабря 2026)
 
-Четыре файла из вспомогательного репозитория `ENEIZEM/lhdc`: `900reboot_bluetooth.txt`, `900reboot_policy.txt`, `900reboot_flinger.txt` и `900reboot_logcat.txt`. Они заменяют ошибочные имена `lhdc_900_now.txt` и `lhdc_900_apply.txt`, попавшие в предыдущий черновик документа: таких файлов в репозитории нет.
+При подключённых Enco X3s пользователь выбрал пункт Developer options «900 кбит/с» во время воспроизведения и сразу снял Bluetooth dump и отфильтрованный logcat. В публичном журнале оставлены только важные значения и выводы — полные диагностические файлы сюда не включаются.
 
-Bluetooth dump показывает активное подключение LHDC V5 и воспроизведение (`mIsPlaying: true`) при 48 кГц / 24 бит / stereo. Согласованные поля: `mCodecSpecific1=32772 (0x8004)` и `mCodecPriority=20001`. Статус энкодера — `LOW_320` / `320000` бит/с, а не 900 кбит/с. Счётчики flush/dropout/underflow в A2DP TxQueue на этом снимке равны нулю.
+Главное: **вызов A2DP preference API действительно состоялся**. В 18:28:20.100 появляется `BluetoothA2dp.setCodecConfigPreference()`; в 18:28:20.103 `A2dpService` записывает полученную конфигурацию; в 18:28:20.106 виден native/JNI вызов. Это исправляет прежнее утверждение, что вызов API не был обнаружен.
 
-Дамп audio policy показывает загруженный `bluetooth_qti` с handle 34, доступный выход `BT A2DP Out` и выбранный маршрут Bluetooth A2DP. В AudioFlinger есть выходной поток с устройством `AUDIO_DEVICE_OUT_BLUETOOTH_A2DP`. Это подтверждает, что исправление маршрутизации QTI в этом снимке работает.
+Но переданная конфигурация содержала:
+- LHDC V5, codec type 19;
+- `mCodecPriority=1000000` (приоритет, не битрейт);
+- sample rate и bits per sample = NONE, stereo;
+- `mCodecSpecific1=32771 (0x8003)`;
+- `mCodecSpecific2=49152 (0xC000)`, смысл которого отдельно не декодирован.
 
-Logcat даёт более важную зацепку, чем предыдущие снимки. LHDC V5 encoder инициализируется с параметрами `sample_rate=48000`, `pcm_fmt=24`, `peer_mtu=667`, `mtu=665`, `maxBitRateIdx=7`, `minBitRateIdx=0`, но `quality_mode=LOW_320(4)`. Сразу после этого библиотека энкодера пишет `lhdcv5BT_set_bitrate: Update target bitrate(LHDCV5_QUALITY_LOW4)`. Затем в журнале присутствуют 4807 событий выдачи пакетов `frames(2)` и `len(404)`. Значит, энкодер не просто показывает название кодека: он получает PCM и выдаёт LHDC V5-пакеты, причём целевой режим явно установлен в quality index 4.
+Используемая таблица индексов LHDC V5 сопоставляет `0x8003` индексу 3 / LOW_256, а индексу 7 / HIGH — 900 кбит/с. В запросе значения `0x8007` не было.
 
-Значение `maxBitRateIdx=7` важно: в конфигурации энкодера этой сессии верхний разрешённый индекс равен 7, но фактическая цель, переданная в `lhdcv5BT_set_bitrate`, — индекс 4. Это не доказывает, что наушники стабильно принимают поток 900 кбит/с, но делает менее вероятным простое объяснение «энкодер поддерживает максимум только 320». Следующий этап исследования — проследить, где конфигурация A2DP превращается в `quality_mode` энкодера и почему эта сессия получила `0x8004`, а не `0x8007`.
+Через несколько миллисекунд vendor-парсер сообщил peer min/max bitrate (64 и 1000 кбит/с) и вывел `final quality mode(0x07) = HIGH (900 Kbps)`. Эту промежуточную строку нельзя считать доказательством активного потока: в той же последовательности native stack выводит результирующую конфигурацию с `codec_specific_1=32771`, а callback возвращает то же `0x8003`. Bluetooth dump после запроса также показывает:
+- `mIsPlaying: true`, LHDC V5, 48 кГц / 24 бит / stereo;
+- `mCodecSpecific1=0x8003`, `mCodecSpecific2=0xC000`;
+- статус энкодера `LOW_256`, transmission bitrate `256000` бит/с;
+- ожидаемое и фактическое количество прочитанных PCM-сэмплов/байтов совпадает, счётчики flush/dropout/underflow A2DP TxQueue равны нулю.
 
-В том же logcat есть ранние сообщения `BluetoothAudio HAL is not enabled` во время настройки подключения; позднее видны открытие Bluetooth audio HAL stream и выдача пакетов LHDC encoder. Поэтому ранние сообщения не доказывают, что итоговая сессия осталась неактивной. Также многократно встречается `LHDC not enabled in offload currently`, тогда как сервисный dump сообщает `A2dpOffloadEnabled: true`. Эти сообщения совместимы: общий статус A2DP offload может быть включён, пока сам LHDC работает через программный энкодер. Явной строки с именем метода `setCodecConfigPreference` в logcat нет, но отсутствие такой строки не доказывает, что Settings API не вызывался.
+Самый обоснованный вывод: **выбор пункта 900 кбит/с вызвал preference API, но Bluetooth-служба получила и затем вернула конфигурацию LOW_256; работающий поток на 900 кбит/с не получен**. Строка vendor-парсера HIGH/900 — промежуточный результат анализа возможностей/конфигурации, а не измеренный битрейт энкодера. Почему видимый пункт меню породил `0x8003`, пока неизвестно: причина может быть в OEM-маппинге Developer options или в преобразовании параметров внутри vendor codec-config parser. Пока нельзя уверенно обвинить какой-либо один слой.
 
-**Вывод:** снимки 900reboot подтверждают стабильную рабочую сессию LHDC V5 с программным кодированием на 320 кбит/с и работающим QTI A2DP-маршрутом. Они не подтверждают 900 кбит/с. Новая зацепка: максимальный индекс энкодера — 7, фактическая цель — индекс 4. Не следует жёстко прописывать `0x8007`, пока не прослежены путь от предпочтения Settings до native stack и согласование с наушниками.
-
+Ранее проверенная маршрутизация остаётся рабочей: QTI audio-policy и Bluetooth A2DP playback функционировали. Общий `A2dpOffloadEnabled: true` не означает, что именно LHDC идёт через аппаратный offload. LHDC-специфические сообщения соответствуют программному пути. Последний фильтрованный logcat не включал низкоуровневые теги `lhdcv5BT_enc` / encoder, поэтому вызов установки битрейта внутри энкодера в этом тесте не записан. Главным подтверждением остаётся runtime-статус энкодера в Bluetooth dump.
 ### Почему выбор кодека в Developer options сбрасывается
 
-Реализация AOSP-контроллера A2DP Developer options не сохраняет выбранную конфигурацию в постоянное хранилище: при подключении Bluetooth-службы она заново инициализирует временное хранилище из текущей согласованной конфигурации. Когда пользователь выбирает качество, Settings формирует codec config и вызывает `BluetoothA2dp.setCodecConfigPreference()`, после чего оптимистично обновляет отображаемый пункт. При повторном подключении Bluetooth-службы контроллер снова читает фактически согласованную конфигурацию и обновляет UI по её значению. Это объясняет, почему выбор временный и может сбрасываться после переподключения службы или перезагрузки. Но это само по себе не объясняет, почему выбранные 900 кбит/с превращаются в 256/320: для этого нужно проследить точное запрошенное значение и конфигурацию, применённую vendor stack.
+Реализация AOSP-контроллера A2DP Developer options не сохраняет выбранную конфигурацию в постоянное хранилище: при подключении Bluetooth-службы она заново инициализирует временное состояние из текущей согласованной конфигурации. Новый logcat подтвердил, что Settings действительно вызвал `BluetoothA2dp.setCodecConfigPreference()`, но в этом тесте отправил `0x8003`, а не `0x8007`. Теперь нужно выяснить, почему видимый пункт 900 кбит/с породил запрос `0x8003`, а затем проверить фактическую настройку энкодера после native callback.
 
-В Android Bluetooth API вызов `setCodecConfigPreference()` помечен как hidden/System API и защищён разрешениями `BLUETOOTH_CONNECT` и `BLUETOOTH_PRIVILEGED` (либо подходящей ассоциацией Companion Device Manager). Поэтому обычное стороннее приложение или простой ADB shell не могут гарантированно вызвать его. В текущий Magisk-модуль мы ещё не добавляли механизм сохранения/повторной отправки настройки; следующий шаг — проверить, где именно теряется предпочтение и можно ли безопасно повторно применять его через привилегированный системный API при каждом подключении.
+В Android Bluetooth API вызов `setCodecConfigPreference()` помечен как hidden/System API и защищён разрешениями `BLUETOOTH_CONNECT` и `BLUETOOTH_PRIVILEGED` (либо подходящей ассоциацией Companion Device Manager). Поэтому обычное стороннее приложение или простой ADB shell не могут гарантированно вызвать его. Механизм постоянного сохранения мы пока не добавляли. Прежде чем закреплять значение, нужно разобраться с неправильным payload и доказать, что vendor stack действительно принимает 900 кбит/с.
 
 Ссылки на исходники AOSP: [контроллер A2DP Developer options](https://android.googlesource.com/platform/packages/apps/Settings/%2B/fdb5a1ce2a428a5ccd789b35fd79aee30bd4d98d/src/com/android/settings/development/AbstractBluetoothA2dpPreferenceController.java) и [BluetoothA2dp.setCodecConfigPreference API](https://android.googlesource.com/platform/packages/modules/Bluetooth/%2B/57b823f4f7/framework/java/android/bluetooth/BluetoothA2dp.java).
 
 
 ### Что говорит AOSP-путь о ручной установке качества
 
-В текущем дампе `900reboot_bluetooth.txt` в `mCodecsSelectableCapabilities` для LHDC V5 указаны codec type 19, 48 кГц / 24 бит / stereo, `mCodecSpecific1=0x8004` и `mCodecSpecific3=1`. Само поле selectable capability в этом снимке не показывает диапазон качества наушников.
+В одном из предыдущих замеров после повторного подключения запись LHDC V5 в `mCodecsSelectableCapabilities` содержала codec type 19, 48 кГц / 24 бит / stereo и `mCodecSpecific1=0x8004`. Последний немедленный тест выбора 900 информативнее: в нём видны payload Settings и native callback, оба со значением `0x8003`.
 
 В AOSP-реализации `BluetoothCodecStatus.isCodecConfigSelectable()` проверяются тип кодека, частота дискретизации, разрядность и каналы. `codecSpecific1..4` этим Java-предикатом не сравниваются. Затем `A2dpCodecConfig.setCodecConfigPreference()` передаёт прошедшую проверку конфигурацию в native A2DP stack. Следовательно, запрос с тем же LHDC V5 / 48 кГц / 24 бит / stereo, но с `codecSpecific1=0x8007`, теоретически может пройти именно Java-проверку. Это **не** доказывает, что Qualcomm native stack, Savitech encoder и наушники примут и сохранят 900 кбит/с.
 
 Важное ограничение: `BluetoothA2dp.setCodecConfigPreference()` — скрытый/System API, для которого требуется `BLUETOOTH_CONNECT` и `BLUETOOTH_PRIVILEGED` либо допустимая ассоциация Companion Device Manager. Поэтому простой ADB shell не является надёжным способом вызвать тот же API от имени приложения Settings.
 
-Следующий безопасный эксперимент — не менять бинарники и не записывать случайные свойства, а вызвать этот API из привилегированного системного контекста: взять текущую конфигурацию именно подключённых Enco X3s, изменить только индекс качества в `codecSpecific1` на 7 (сохранить остальные codecSpecific-поля), отправить запрос и отдельно проверить read-back конфигурации и runtime-режим энкодера. Успешный read-back `0x8007` ещё не заменяет проверку `HIGH / 900000` в encoder status.
+Следующий безопасный шаг — выяснить, почему Settings отправляет `0x8003` при выборе 900 кбит/с. Только после этого имеет смысл отдельно тестировать запрос `0x8007`, сохраняя остальные поля, и проверять как native read-back, так и фактический статус энкодера. Один read-back `0x8007` ещё не доказывает устойчивую передачу `HIGH / 900000`.
 
 Источники AOSP: [BluetoothCodecStatus.isCodecConfigSelectable](https://android.googlesource.com/platform/frameworks/base/%2B/a890d7b328dc436999d7de4f8a1dc3337b5c7944/core/java/android/bluetooth/BluetoothCodecStatus.java), [A2dpCodecConfig.setCodecConfigPreference](https://android.googlesource.com/platform/packages/modules/Bluetooth/%2B/43ebbf5565851af3e0de28b2089af7c98ad07c65/android/app/src/com/android/bluetooth/a2dp/A2dpCodecConfig.java), [Developer Options controller](https://android.googlesource.com/platform/packages/apps/Settings/%2B/android12-release/src/com/android/settings/development/bluetooth/AbstractBluetoothDialogPreferenceController.java), [BluetoothA2dp API permissions](https://android.googlesource.com/platform/packages/modules/Bluetooth/%2B/refs/heads/main/framework/java/android/bluetooth/BluetoothA2dp.java).
 
@@ -265,12 +269,12 @@ Logcat даёт более важную зацепку, чем предыдущ�
 
 В encoder-библиотеке есть функции `lhdcv5BT_set_bitrate`, `lhdcv5BT_get_bitrate`, а в Bluetooth stack есть ссылки на `lhdcv5BT_get_handle`. Setter принимает живой encoder handle и индекс качества; жизненный цикл handle и вызываемый интерфейс именно в этой vendor-сборке пока не проверены. Вызов с угаданным указателем или слепой патч поля конфигурации может уронить Bluetooth или рассогласовать конфигурации телефона и наушников.
 
-Android API `BluetoothA2dp.setCodecConfigPreference()` скрыт/помечен System API и требует `BLUETOOTH_PRIVILEGED`. Обычное приложение или простой ADB shell не получают это право автоматически. Следующий шаг — проследить запрос из Developer options по цепочке Android Settings → Bluetooth service → native codec config и найти место, где значение 900 превращается в 256/320. Только после этого имеет смысл реализовывать постоянную политику битрейта.
+Android API `BluetoothA2dp.setCodecConfigPreference()` скрыт/помечен System API и защищён `BLUETOOTH_CONNECT` и `BLUETOOTH_PRIVILEGED` либо допустимой ассоциацией Companion Device Manager. Обычное приложение или простой ADB shell не получают это право автоматически. Сам вызов из Developer options в последнем тесте уже подтверждён; теперь нужно исследовать, почему видимый выбор 900 приводит к payload `0x8003`, а не `0x8007`.
 
 ### Текущее состояние для переноса контекста
 
 - Исправление 1: overlay `support_lhdc=true` — включён в основной модуль.
 - Исправление 2: Qualcomm whitelist ARM32/ARM64 — включён.
 - Исправление 3: исправленная QTI AudioPolicy маршрутизация — включена; звук в Bluetooth-наушниках работает.
-- Исправление 4: фиксированный битрейт — не решён; последний замер 256 кбит/с, предыдущий 320 кбит/с; доказательств 900 кбит/с нет.
+- Исправление 4: фиксированный битрейт — не решён; последний runtime-замер 256 кбит/с, предыдущие подключения показывали 320 кбит/с; устойчивой передачи на 900 кбит/с не доказано. Новый тест подтвердил вызов preference API, но payload и native callback содержали `0x8003`.
 - Старый offload-property service и ранние сломанные ZIP аудиополитики должны оставаться отключёнными/неиспользуемыми.
