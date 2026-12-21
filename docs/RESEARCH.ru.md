@@ -232,6 +232,14 @@ adb shell su -c "find /vendor /odm /system /product -iname '*lhdc*' 2>/dev/null"
 
 В предыдущих замерах встречались `0x8003 / LOW_256 / 256000` и `0x8004 / LOW_320 / 320000`. Ни один из предоставленных снимков не показывает одновременно `0x8007` и `HIGH / 900000`.
 
+### Почему выбор кодека в Developer options сбрасывается
+
+В AOSP-контроллере A2DP Developer options прямо указано, что выбранная настройка кодека **не сохраняется в постоянном хранилище**. Когда пользователь выбирает качество, Settings формирует codec config и вызывает `BluetoothA2dp.setCodecConfigPreference()`, после чего оптимистично обновляет отображаемый пункт. При повторном подключении Bluetooth-службы контроллер снова читает фактически согласованную конфигурацию и обновляет UI по её значению. Это объясняет, почему выбор временный и может сбрасываться после переподключения службы или перезагрузки. Но это само по себе не объясняет, почему выбранные 900 кбит/с превращаются в 256/320: для этого нужно проследить точное запрошенное значение и конфигурацию, применённую vendor stack.
+
+В Android Bluetooth API вызов `setCodecConfigPreference()` помечен как hidden/System API и защищён разрешениями `BLUETOOTH_CONNECT` и `BLUETOOTH_PRIVILEGED` (либо подходящей ассоциацией Companion Device Manager). Поэтому обычное стороннее приложение или простой ADB shell не могут гарантированно вызвать его. В текущий Magisk-модуль мы ещё не добавляли механизм сохранения/повторной отправки настройки; следующая задача — проследить запрос Settings через Android Bluetooth service и native stack, после чего найти безопасный системный способ повторно применять предпочтение при каждом подключении.
+
+Ссылки на исходники AOSP: [контроллер A2DP Developer options](https://android.googlesource.com/platform/packages/apps/Settings/%2B/fdb5a1ce2a428a5ccd789b35fd79aee30bd4d98d/src/com/android/settings/development/AbstractBluetoothA2dpPreferenceController.java) и [BluetoothA2dp.setCodecConfigPreference API](https://android.googlesource.com/platform/packages/modules/Bluetooth/%2B/57b823f4f7/framework/java/android/bluetooth/BluetoothA2dp.java).
+
 ### Почему мы не добавили принудительный bitrate service
 
 В encoder-библиотеке есть функции `lhdcv5BT_set_bitrate`, `lhdcv5BT_get_bitrate`, а в Bluetooth stack есть ссылки на `lhdcv5BT_get_handle`. Setter принимает живой encoder handle и индекс качества; жизненный цикл handle и вызываемый интерфейс именно в этой vendor-сборке пока не проверены. Вызов с угаданным указателем или слепой патч поля конфигурации может уронить Bluetooth или рассогласовать конфигурации телефона и наушников.
