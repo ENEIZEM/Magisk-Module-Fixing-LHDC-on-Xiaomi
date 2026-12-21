@@ -234,6 +234,14 @@ The paired `lhdc_900_apply.txt` contained repeated `LHDC not enabled in offload 
 
 Earlier captures varied between `0x8003 / LOW_256 / 256000` and `0x8004 / LOW_320 / 320000`. No provided capture shows `0x8007` and `HIGH / 900000` together.
 
+### Why the Developer options codec choice resets
+
+The AOSP A2DP Developer options controller explicitly documents that the selected codec setting is **not persisted into permanent storage**. When the user chooses a quality, Settings builds a codec config and calls `BluetoothA2dp.setCodecConfigPreference()`; it then optimistically updates the displayed preference. When the Bluetooth service reconnects, the controller reads the current negotiated codec config again and updates the UI from that actual state. This is a source-level explanation for why the selection is transient and can revert after Bluetooth-service reconnect or reboot. It does not by itself explain why a 900 kbit/s selection becomes 256/320 kbit/s; the latter still requires tracing the exact requested value and the vendor stack's applied configuration.
+
+The Android Bluetooth API documents `setCodecConfigPreference()` as a hidden/System API guarded by `BLUETOOTH_CONNECT` and `BLUETOOTH_PRIVILEGED` (or an eligible Companion Device Manager association). A normal third-party app or plain ADB shell therefore cannot be assumed to have permission to call it. We have not yet implemented a persistence hook in this Magisk module; the next task is to trace the Settings request through the Android Bluetooth service and native stack, then determine a safe system-level way to re-apply the preference after each connection.
+
+AOSP source references: [A2DP Developer options controller](https://android.googlesource.com/platform/packages/apps/Settings/%2B/fdb5a1ce2a428a5ccd789b35fd79aee30bd4d98d/src/com/android/settings/development/AbstractBluetoothA2dpPreferenceController.java) and [BluetoothA2dp.setCodecConfigPreference API](https://android.googlesource.com/platform/packages/modules/Bluetooth/%2B/57b823f4f7/framework/java/android/bluetooth/BluetoothA2dp.java).
+
 ### Why we did not add a bitrate-force service
 
 The encoder library exposes functions including `lhdcv5BT_set_bitrate` and `lhdcv5BT_get_bitrate`, and the stack contains references to `lhdcv5BT_get_handle`. The setter takes a live encoder handle and a quality index; the handle lifecycle and callable interface in this exact vendor build have not yet been verified. Calling it with a guessed pointer or patching a config field blindly could crash Bluetooth or leave the phone and headset with mismatched configurations.
