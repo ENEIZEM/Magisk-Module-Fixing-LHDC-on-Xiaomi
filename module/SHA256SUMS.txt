@@ -1,4 +1,4 @@
-# SHA-256 of the patched Qualcomm vendor libraries included in the v1.0.0 package.
-# The untouched source hashes and patch offsets are documented in docs/DEVELOPER.md.
+# SHA-256 hashes of the patched Qualcomm vendor libraries included in v1.1.0.
+# Input hashes, patch offsets and instruction changes are documented in docs/DEVELOPER.md.
 6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14  system/system_ext/lib64/libbluetooth_qti.so
 a3bc3adb4f7c17917638a3cf4d12a352489fa9c08fd7389b2783c02e435d2dff  system/system_ext/lib/libbluetooth_qti.so
