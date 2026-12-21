@@ -91,4 +91,4 @@ Magisk получает метаданные из [update.json](update.json). В
 
 [Telegram: @ENEIZEM](https://t.me/ENEIZEM) · [Поддержать проект](https://www.donationalerts.com/r/eneizem)
 
-**Проект:** ENEIZEM & OpenAI ChatGPT. Названия и компоненты Qualcomm, Xiaomi, Savitech и OPPO остаются предметом прав соответствующих владельцев.
+**Авторы проекта:** ENEIZEM & OpenAI ChatGPT. Сторонний код и товарные знаки Qualcomm, Xiaomi, Savitech и OPPO используются на условиях соответствующих лицензий.
