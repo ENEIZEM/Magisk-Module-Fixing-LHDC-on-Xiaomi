@@ -108,6 +108,19 @@ python tools/patch_whitelist.py --arm32 libbluetooth_qti32.so --arm64 libbluetoo
 
 Безопасный способ доставки пока не определён: изменение DEX аннулирует подпись APK; переподпись другим ключом не равнозначна platform-сертификату ROM и может привести к ошибкам Package Manager / shared UID или нарушить привилегированное поведение. APK не изменялся, не переподписывался, не устанавливался и не включался в Magisk-модуль. Не заменять установленный Settings APK. Предпочтительный обратимый proof of concept — runtime-hook, ограниченный com.android.settings, если нужный фреймворк уже установлен и проверен на совместимость. При runtime-проверке сравнить выбранную строку меню, запрос codecSpecific1, Bluetooth readback и фактический режим/битрейт энкодера.
 
+## Дополнительный модуль LSPosed
+
+Отдельный проект Android APK находится в `optional-lsposed/lhdc-bitrate-fix/`. Он использует legacy Xposed API 82 и указывает `com.android.settings` как единственную рекомендуемую область действия. Код отслеживает загрузку классов в процессе Settings, после чего перехватывает:
+
+- `BluetoothA2dpConfigStore.setLhdcSpecificValue(int)` — преобразует пять значений штатного Preference в индексы LHDC [3,5,6,7,9].
+- `BluetoothLHDCAudioQualityPreferenceController.getCurrentA2dpSettingIndex(BluetoothCodecConfig)` — преобразует ответ кодека обратно в строку меню.
+
+Это proof of concept. APK пока не собран и не проверен в runtime. В проект добавлены unit-тесты таблицы и workflow GitHub Actions для сборки.
+
+Полученный APK устанавливается как обычное Android-приложение. Затем его нужно вручную включить в LSPosed Manager и проверить, что выбрана только область действия `com.android.settings`. Модуль не копируется в специальную папку LSPosed: Android устанавливает APK через Package Manager, после чего LSPosed обнаруживает его и позволяет включить. Метаданные scope рекомендуют пакет Settings, но не включают модуль автоматически.
+
+Не автоматизировать LSPosed Manager через изменение его приватной базы данных или внутренних файлов из Magisk-установщика. Публиковать модуль отдельным APK asset релиза только после сборки и проверки на устройстве. Базовый Magisk-модуль не должен скрытно устанавливать или включать его.
+
 ## Источники
 
 - [Руководство по Magisk modules](https://topjohnwu.github.io/Magisk/guides.html)
