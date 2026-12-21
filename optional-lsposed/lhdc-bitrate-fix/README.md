@@ -21,7 +21,7 @@ The OEM menu has five rows: 256, 400, 500/560, 900 kbit/s and Auto. The stock co
 | 900 kbit/s | 7 | 0x8007 |
 | Auto | 9 | 0x8009 |
 
-The reverse readback is mapped to the corresponding menu row. Index 4 is accepted as a compatibility alias for the second row.
+The reverse readback is mapped to the corresponding menu row. Values 0–2 are retained as display aliases for settings saved by the unpatched OEM mapper; index 4 is accepted as a compatibility alias for the second row.
 
 ## Installation and activation
 
