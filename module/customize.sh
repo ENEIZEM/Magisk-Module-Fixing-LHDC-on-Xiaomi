@@ -114,8 +114,8 @@ fi
 
 # Confirm that the QTI XML contains the three outputs that will be removed from primary.
 for tag in "BT A2DP Out" "BT A2DP Headphones" "BT A2DP Speaker"; do
-  grep -Fq "tagName="$tag"" "$QTI" || fail "В QTI XML отсутствует выход $tag" "QTI XML is missing output $tag"
-  grep -Fq "sink="$tag"" "$QTI" || fail "В QTI XML отсутствует маршрут $tag" "QTI XML is missing route $tag"
+  grep -Fq "tagName=\"$tag\"" "$QTI" || fail "В QTI XML отсутствует выход $tag" "QTI XML is missing output $tag"
+  grep -Fq "sink=\"$tag\"" "$QTI" || fail "В QTI XML отсутствует маршрут $tag" "QTI XML is missing route $tag"
 done
 
 mkdir -p "$(dirname "$DEST")" || fail "Не удалось создать каталог audio policy" "Could not create audio policy overlay directory"
@@ -159,9 +159,9 @@ mv "$TMP" "$DEST" || fail "Не удалось завершить XML overlay" "
 grep -Fq '<module name="a2dp" halVersion="2.0">' "$DEST" \
   && fail "Legacy a2dp module остался в XML" "Legacy a2dp module remains in the XML"
 for tag in "BT A2DP Out" "BT A2DP Headphones" "BT A2DP Speaker"; do
-  grep -Fq "tagName="$tag"" "$DEST" \
+  grep -Fq "tagName=\"$tag\"" "$DEST" \
     && fail "Дублирующий порт $tag остался в primary" "Duplicate primary port $tag remains"
-  grep -Fq "sink="$tag"" "$DEST" \
+  grep -Fq "sink=\"$tag\"" "$DEST" \
     && fail "Дублирующий маршрут $tag остался в primary" "Duplicate primary route $tag remains"
 done
 grep -Fq 'AUDIO_FORMAT_LHDC' "$DEST" \
