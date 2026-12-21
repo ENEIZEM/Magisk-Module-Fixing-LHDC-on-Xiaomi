@@ -21,16 +21,16 @@
 
 - `README.md`, `README.ru.md`: пользовательская документация на двух языках.
 - `module/module.prop`: ID, версия, авторы и URL updateJson.
-- `module/customize.sh`: проверки точной модели/сборки; исходные/итоговые SHA-256 библиотек; overlay feature-флага; преобразование QTI audio policy; проверка структуры XML; SELinux-контекст и права. Скрипт не ищет и не отключает другие ID модулей.
-- `module/system/system_ext/lib` и `lib64`: места для пропатченных ARM32/ARM64 `libbluetooth_qti.so`. Проприетарные библиотеки в исходном репозитории не хранятся.
+- `module/customize.sh`: проверки точной модели/сборки; исходные/итоговые SHA-256 библиотек; overlay feature-флага; преобразование QTI audio policy; проверка XML; SELinux-контекст и права. Скрипт не ищет и не отключает другие ID модулей.
+- `module/system/system_ext/lib` и `lib64`: места для ARM32/ARM64 `libbluetooth_qti.so`. Проприетарные библиотеки в исходном репозитории не хранятся.
 - `module/META-INF`: точка входа установщика Magisk для recovery ZIP.
 - `module/README.txt`, `module/SHA256SUMS.txt`: памятка внутри архива и хэши библиотек.
 - `tools/patch_whitelist.py`: патчер с проверкой SHA-256.
 - `tools/build_module.py`: сборщик Magisk ZIP из оригинальных библиотек телефона.
-- `docs/RESEARCH.ru.md`: полная история диагностики, команды и текущее состояние битрейта.
+- `docs/RESEARCH.ru.md`: подтверждённые технические выводы, диагностические команды и состояние битрейта.
 - `docs/PORTING.ru.md`: порядок исследования другого устройства.
 
-Файл `system/vendor/etc/audio/audio_policy_configuration.xml` формируется установщиком на телефоне из XML конкретной прошивки. Это не универсальный статический policy-файл.
+Файл `system/vendor/etc/audio/audio_policy_configuration.xml` создаётся установщиком на телефоне из активного XML конкретной прошивки. Это не универсальный статический policy-файл.
 
 ## Исправление 1: feature flag Xiaomi
 
@@ -40,25 +40,11 @@
 <bool name="support_lhdc">false</bool>
 ```
 
-Параметра `support_lhdc_offload` в этом файле не было. Первый эксперимент скопировал XML в Magisk overlay и изменил только `support_lhdc` на `true`. После перезагрузки локальные приоритеты кодеков изменились: вместо только LHDC V5/V1 (8104/8101) появились LHDC V5/V1/V3/V2 (20001/15001/14001/13001). Но Enco X3s всё ещё не согласовывали LHDC. На этой прошивке feature flag необходим, но сам по себе недостаточен.
-
-Теперь основной модуль выполняет ту же однострочную подмену systemlessly. `support_lhdc_offload` не добавляется: отсутствие параметра не означает, что его нужно включить; это отдельная настройка offload-возможности.
+Параметра `support_lhdc_offload` в этом файле не было. Модуль systemless-способом меняет только `support_lhdc` на `true`. На этой прошивке feature flag необходим, но сам по себе недостаточен.
 
 ## Исправление 2: Qualcomm LHDC V5 whitelist
 
-### Диагностика
-
-HCI/AVDTP-трасса показала, что Enco X3s объявляет третью SEP для LHDC V5 помимо SBC и AAC. Ответ LHDC содержал vendor ID `0x0000053A` (Savitech), codec ID `0x4C35` (LHDC V5) и корректный байт версии V5 `0x11`. Телефон запрашивал возможности этой SEP, но до патча не отправлял для LHDC команду `SET_CONFIGURATION`: сначала настраивал SBC, затем AAC.
-
-В Qualcomm Bluetooth-библиотеке была функция `is_support_lhdc5()`, сравнивавшая `ro.product.device` с зашитым списком из 19 имён:
-
-```
-nuwa, fuxi, socrates, mondrian, ishtar, ishtarin, babylon,
-marble, marblein, liuqin, yudi, thor, unicorn, mayfly,
-diting, zizhan, cupid, zeus, ingres
-```
-
-Кодового имени `sweet` в списке не было. Результат функции использовался при разборе endpoint LHDC V5. Патч меняет результат этой проверки, чтобы код не отвергал устройство на этапе allowlist. Он не добавляет энкодер и не реализует LHDC заново — только обходит проверку имени продукта. Поэтому установщик жёстко ограничен точной проверенной моделью и сборкой.
+Наушники объявляли LHDC V5 наряду с SBC и AAC. Qualcomm Bluetooth-библиотека содержала `is_support_lhdc5()`, которая проверяла `ro.product.device` по фиксированному allowlist без `sweet`. Патч меняет результат этой проверки; он не добавляет энкодер и не реализует LHDC заново.
 
 ### Бинарные изменения
 
@@ -67,13 +53,11 @@ diting, zizhan, cupid, zeus, ingres
 | ARM64 | `system/system_ext/lib64/libbluetooth_qti.so` | `0x48E228` | `CSET W0, EQ` → `MOV W0, #1` | `4fb92ba550d1287224a489ddc89ffa27f8000cb883eb2358c7d09376c64a3734` | `6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14` |
 | ARM32 Thumb | `system/system_ext/lib/libbluetooth_qti.so` | `0x2EB9C2` | возврат bool → `MOVS R0,#1; NOP; NOP` | `6c4c024a61c652fed253f435e141498b848c8db52f861011733068f8e1b0948e` | `a3bc3adb4f7c17917638a3cf4d12a352489fa9c08fd7389b2783c02e435d2dff` |
 
-Байты замены: ARM64 `20 00 80 52`; ARM32 Thumb `01 20 00 BF 00 BF`.
-
 Установщик и хостовый патчер отказываются работать с неизвестным исходным хэшем, проверяют границы смещения и сверяют итоговый хэш. Нельзя копировать смещения на другую сборку.
 
 ### Повторная сборка
 
-Установочный ZIP не содержит проприетарные Qualcomm-библиотеки. Во время установки `customize.sh` ищет в стандартных каталогах vendor/system исходную или уже пропатченную ARM32/ARM64 `libbluetooth_qti.so`. Патч применяется только к исходной библиотеке; уже пропатченный файл повторно используется, лишь если его итоговый SHA-256 точно совпадает с проверенным. Неизвестные бинарники отклоняются.
+Установочный ZIP не содержит проприетарные Qualcomm-библиотеки. Во время установки `customize.sh` находит на телефоне проверенную исходную или точно пропатченную ARM32/ARM64-библиотеку. Патч применяется только к известным исходным файлам; неизвестные бинарники отклоняются.
 
 Собрать ZIP из исходников:
 
@@ -81,61 +65,36 @@ diting, zizhan, cupid, zeus, ingres
 python tools/build_module.py --output dist/LHDC_Xiaomi_Sweet.zip
 ```
 
-Для отдельного воспроизведения бинарного патча на ПК извлеките нетронутые библиотеки именно из проверенной прошивки и выполните:
+Для отдельного воспроизведения бинарного патча на ПК извлеките нетронутые библиотеки из проверенной прошивки и выполните:
 
 ```sh
 python tools/patch_whitelist.py --arm32 libbluetooth_qti32.so --arm64 libbluetooth_qti64.so --out-dir patched
 ```
 
-Хостовый патчер использует те же строгие проверки исходного и итогового SHA-256. Не подставляйте библиотеки от другой сборки.
+Не подставляйте библиотеки от другой сборки.
 
 ## Исправление 3: QTI A2DP audio-policy routing
 
-### Исходная проблема
-
-В активной аудиополитике был старый модуль `a2dp`, дублирующие A2DP output device ports/routes под `primary` и encoded LHDC-объявление. Legacy A2DP HAL на этой сборке не загружался (handle 0). При этом в телефоне были QTI XML и HAL:
+В активной аудиополитике находились незагружаемый legacy-модуль `a2dp` и дублирующие A2DP output ports/routes под `primary`. В проверенной прошивке также присутствуют QTI policy и HAL:
 
 - `/vendor/etc/bluetooth_qti_audio_policy_configuration.xml`
 - `/vendor/lib/hw/audio.bluetooth_qti.default.so`
 - `/vendor/lib64/hw/audio.bluetooth_qti.default.so` (если есть)
 
-QTI policy объявляет `bluetooth_qti` с PCM A2DP ports/routes. Кодирование LHDC выполняется программным Bluetooth encoder, поэтому маршрут передаёт PCM; policy не обязана объявлять отдельный сжатый LHDC mixPort.
+Установщик удаляет дублирующие A2DP-записи и legacy-модуль, затем подключает существующую vendor QTI policy. Он проверяет XML и создаёт systemless overlay с исходным SELinux-контекстом и правами root:root 0644. Физические файлы `/vendor` и VINTF не меняются.
 
-### Что делает текущий установщик
+При обновлении с прежней тестовой конфигурации сначала отключите или удалите старые отдельные audio-policy overlays и перезагрузите телефон. Для чистой установки другие Magisk-модули не нужны.
 
-1. Берёт активный `/vendor/etc/audio/audio_policy_configuration.xml`. Файл должен иметь ожидаемую исходную структуру; если прежний audio-policy overlay ещё смонтирован или XML уже изменён, установка останавливается и не ищет backup в каталоге другого модуля.
-2. Удаляет три дублирующих A2DP output `devicePort` из `primary` (Out, Headphones, Speaker).
-3. Удаляет соответствующие многострочные самозакрывающиеся `route`, останавливаясь на `/>`.
-4. Удаляет legacy-блок `<module name="a2dp" ...>`.
-5. Добавляет ровно один XInclude для `/vendor/etc/bluetooth_qti_audio_policy_configuration.xml` перед `</modules>`.
-6. Проверяет, что нужные выходы присутствуют в vendor QTI policy, дубли/legacy-модуль отсутствуют в primary, а include встречается один раз.
-7. Записывает Magisk overlay в `system/vendor/etc/audio/`, применяет SELinux-контекст исходного файла и права root:root 0644.
+## Проверка runtime
 
-### Ошибки первых попыток
+При подключённых Enco X3s и включённой музыке подтверждены:
 
-Первая попытка исправления маршрутов неправильно переместила A2DP routes в `primary`. Из-за этого аудиовыход менялся: звук шёл на динамик телефона, а не в Bluetooth-наушники. В первых ZIP-версиях policy также были неправильные многострочные диапазоны `sed`; они могли оставить дубли или удалить не тот блок, из-за чего пропадал звук и в наушниках, и в динамике.
-
-Эти версии были отброшены. Рабочая трансформация — исправленное поведение v1.0.3: удалить дубли из primary, убрать незагружаемый legacy-модуль и включить штатную vendor QTI policy. Текущий установщик выполняет именно эту последовательность с явной проверкой результата. При обновлении с прежней тестовой конфигурации сначала отключите/удалите старые отдельные audio-policy overlays и перезагрузите телефон; чистому пользователю другие Magisk-модули не нужны.
-
-## Runtime-проверка
-
-Подключите Enco X3s, включите музыку и выполните:
-
-```sh
-adb shell dumpsys bluetooth_manager > bluetooth.txt
-adb shell dumpsys media.audio_policy > audio_policy.txt
-adb shell dumpsys media.audio_flinger > audio_flinger.txt
-adb logcat -d -v threadtime > logcat.txt
-```
-
-Работа была подтверждена следующими признаками:
-- `codecName:LHDC V5`, тип 19, 48 кГц, 24 бит, stereo.
-- Ненулевой handle у `bluetooth_qti` в audio policy (один снимок показывал handle 34).
+- `codecName:LHDC V5`, 48 кГц, 24 бит, stereo.
+- Ненулевой audio-policy handle у `bluetooth_qti`.
 - Активный выход AudioFlinger `AUDIO_DEVICE_OUT_BLUETOOTH_A2DP`.
-- PCM_24_BIT_PACKED, 48 кГц, stereo поступал в audio HAL без ошибок записи.
-- `a2dp_vendor_lhdcv5_encoder` читал PCM и выдавал закодированные пакеты.
+- PCM поступает в audio HAL, а программный LHDC V5 encoder выдаёт пакеты.
 
-Это доказывает software-encoding путь LHDC V5, но не конкретный битрейт. См. [журнал исследования](RESEARCH.ru.md) для последнего замера битрейта и нерешённой задачи.
+Это подтверждает программный путь кодирования, но не конкретный битрейт. Текущий результат измерений приведён в [технических выводах](RESEARCH.ru.md).
 
 ## Источники
 
