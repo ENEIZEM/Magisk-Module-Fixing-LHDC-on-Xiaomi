@@ -1,23 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LHDC V5 Bitrate Fix</string>
-    <string name="xposed_description">Corrects LHDC V5 quality-menu index mapping in Xiaomi Settings. Scope: com.android.settings only.</string>
-    <string name="instructions">LHDC V5 Bitrate Fix
+    <string name="xposed_description">Corrects Xiaomi LHDC V5 quality-menu mapping and logs A2DP codec negotiation. Scope: Settings and Bluetooth.</string>
+    <string name="instructions">LHDC V5 Bitrate Fix — diagnostic build
 
-This app is the optional LSPosed module companion. It does not change Settings.apk.
+This optional LSPosed module does not modify Settings.apk or the Bluetooth stack configuration.
 
 Activation:
-1. Open LSPosed Manager.
-2. Open Modules and enable LHDC V5 Bitrate Fix.
-3. Confirm that only com.android.settings is selected in Scope.
-4. Force-stop Settings or reboot the phone.
+1. Install this APK as a normal Android application.
+2. Open LSPosed Manager → Modules → LHDC V5 Bitrate Fix.
+3. Enable the module and select both com.android.settings and com.android.bluetooth in Scope.
+4. Force-stop Settings and Bluetooth from LSPosed Manager, or reboot.
+
+Settings diagnostics:
+• menu writeConfigurationValues arguments
+• ConfigStore setLhdcSpecificValue input and mapped value
+• createCodecConfig result
+• Settings readback codecSpecific1 and menu row
+
+Bluetooth diagnostics (read-only):
+• A2dpStateMachine incoming codec configuration
+• codec configuration before and after processCodecConfigEvent
+• A2dpService codecConfigUpdated arguments
 
 Mapping:
-256 → LHDC index 3
-400 → LHDC index 5
-500/560 → LHDC index 6
-900 → LHDC index 7
-Auto → LHDC index 9
+256 → LHDC index 3 (0x8003)
+400 → LHDC index 5 (0x8005)
+500/560 → LHDC index 6 (0x8006)
+900 → LHDC index 7 (0x8007)
+Auto → LHDC index 9 (0x8009)
 
-This is an experimental build. Confirm the Bluetooth request, Bluetooth readback, and encoder runtime bitrate before treating a mode as fixed.</string>
+This is an experimental diagnostics build. A selected menu row does not prove that the encoder is transmitting at that bitrate. Confirm the Settings request, Bluetooth configuration readback, and encoder runtime bitrate before treating a mode as fixed.</string>
 </resources>
