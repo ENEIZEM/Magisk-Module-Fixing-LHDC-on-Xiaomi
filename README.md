@@ -83,11 +83,9 @@ Magisk reads the update metadata from [update.json](update.json). The configured
 
 ## Screenshots
 
-The first image shows the selected LHDC V5 codec, 48 kHz and 24-bit settings on the tested build. The second image shows the available LHDC quality choices. These screenshots document the UI, not the measured transmission bitrate.
+The diagram below summarizes the LHDC-related Developer options visible on the tested build. It is a schematic reference, not a screenshot. The UI shows a requested quality mode; it does not measure the actual transmitted bitrate.
 
-![Bluetooth developer settings](docs/images/developer-options-codec.jpg)
-
-![LHDC quality choices](docs/images/lhdc-bitrate-choices.jpg)
+![Schematic of LHDC developer settings](docs/images/lhdc-settings-overview.svg)
 
 ## Contact and support
 
