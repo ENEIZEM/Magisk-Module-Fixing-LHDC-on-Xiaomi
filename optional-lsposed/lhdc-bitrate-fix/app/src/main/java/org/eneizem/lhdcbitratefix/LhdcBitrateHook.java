@@ -1,5 +1,7 @@
 package org.eneizem.lhdcbitratefix;
 
+import android.os.Build;
+
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -18,6 +20,10 @@ import java.util.WeakHashMap;
 public final class LhdcBitrateHook implements IXposedHookLoadPackage {
     private static final String TAG = "[LHDC-V5-Bitrate-Fix]";
     private static final String SETTINGS_PACKAGE = "com.android.settings";
+    private static final String TARGET_DEVICE = "sweet";
+    private static final String TARGET_MODEL = "2209116AG";
+    private static final String TARGET_BUILD = "V816.0.34.0.THGMIXM";
+    private static final int TARGET_SDK = 33;
     private static final String CONFIG_STORE_SUFFIX = "BluetoothA2dpConfigStore";
     private static final String CONTROLLER_SUFFIX =
             "BluetoothLHDCAudioQualityPreferenceController";
@@ -32,8 +38,20 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
             return;
         }
 
-        log("attached to Settings process; waiting for LHDC classes");
+        if (!isSupportedBuild()) {
+            log("unsupported device/ROM; hook disabled");
+            return;
+        }
+
+        log("supported sweet build detected; waiting for LHDC classes");
         installClassLoadObserver();
+    }
+
+    private static boolean isSupportedBuild() {
+        return TARGET_DEVICE.equals(Build.DEVICE)
+                && TARGET_MODEL.equals(Build.MODEL)
+                && TARGET_BUILD.equals(Build.VERSION.INCREMENTAL)
+                && Build.VERSION.SDK_INT == TARGET_SDK;
     }
 
     private static void installClassLoadObserver() {
