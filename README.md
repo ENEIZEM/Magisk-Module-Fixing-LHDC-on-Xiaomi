@@ -91,4 +91,4 @@ The diagram below summarizes the LHDC-related Developer options visible on the t
 
 [Telegram: @ENEIZEM](https://t.me/ENEIZEM) · [Support the project](https://www.donationalerts.com/r/eneizem)
 
-**Project:** ENEIZEM & OpenAI ChatGPT. Qualcomm, Xiaomi, Savitech and OPPO names and components remain subject to their respective owners' rights.
+**Project authors:** ENEIZEM & OpenAI ChatGPT. Third-party Qualcomm, Xiaomi, Savitech and OPPO code and trademarks remain subject to their own licenses and terms.
