@@ -148,7 +148,7 @@ adb logcat -d -v threadtime > lhdc_preference_capture.txt
 Windows CMD filtering of a captured log:
 
 ~~~bat
-findstr /I "setCodecConfigPreference A2dpService A2dpCodecConfig codecSpecific LHDC" lhdc_preference_capture.txt
+findstr /I "DevSettingsDashboard BluetoothA2dp setCodecConfigPreference A2dpService A2dpNativeInterface a2dp_vendor_lhdcv5 lhdcv5BT_enc a2dp_vendor_lhdcv5_encoder" lhdc_preference_capture.txt
 ~~~
 
 The logs should be captured immediately after selecting the fixed quality while music plays. A Bluetooth reconnect before the snapshot may replace the requested configuration.

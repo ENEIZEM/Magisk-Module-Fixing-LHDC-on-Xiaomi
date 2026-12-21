@@ -146,7 +146,7 @@ adb logcat -d -v threadtime > lhdc_preference_capture.txt
 Фильтрация лога в Windows CMD:
 
 ~~~bat
-findstr /I "setCodecConfigPreference A2dpService A2dpCodecConfig codecSpecific LHDC" lhdc_preference_capture.txt
+findstr /I "DevSettingsDashboard BluetoothA2dp setCodecConfigPreference A2dpService A2dpNativeInterface a2dp_vendor_lhdcv5 lhdcv5BT_enc a2dp_vendor_lhdcv5_encoder" lhdc_preference_capture.txt
 ~~~
 
 Снимки нужно делать сразу после выбора фиксированного качества, пока играет музыка. Переподключение Bluetooth до снимка может заменить запрошенную конфигурацию.
