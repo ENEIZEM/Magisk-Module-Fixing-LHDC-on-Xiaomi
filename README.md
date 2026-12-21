@@ -54,7 +54,7 @@ Look for `codecName:LHDC V5`, `Current Codec: LHDC V5`, a non-zero handle for `b
 
 Developer options expose fixed LHDC quality choices and an adaptive option, but on this firmware they are **not a reliable way to keep a fixed bitrate**. The chosen value is not persisted across Bluetooth reconnection, and the menu can return to adaptive. A menu selection is not proof of the active encoder bitrate; check the runtime `LHDC quality mode` and `LHDC transmission bitrate` fields. The latest capture showed 320 kbit/s, not 900 kbit/s. See [the detailed source-level explanation](docs/RESEARCH.md#why-the-developer-options-codec-choice-resets).
 
-The latest `900reboot_*` capture reports LHDC V5 at 48 kHz / 24-bit / stereo, but the actual encoder mode is **LOW_320 / 320000 bit/s**. A 900 kbit/s session has not yet been confirmed. The current research and the next safe investigation steps are documented in [Research](docs/RESEARCH.md).
+The latest immediate test shows that selecting 900 kbit/s in Developer options calls the A2DP preference API, but the Bluetooth service receives `codecSpecific1=0x8003` and reports **LOW_256 / 256000 bit/s**. A vendor parser line prints `HIGH (900 Kbps)`, but the final codec configuration and encoder status do not confirm a 900-kbit/s stream. The current research and the next safe investigation steps are documented in [Research](docs/RESEARCH.md).
 
 ### Rollback
 

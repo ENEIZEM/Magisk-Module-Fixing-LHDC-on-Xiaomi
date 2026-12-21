@@ -43,7 +43,7 @@ An early policy experiment that moved A2DP routes to primary broke output to bot
 
 The corrected QTI policy transformation, kept as v1.0.3 and merged into this module, does the following systemlessly:
 
-1. Starts from the active audio_policy_configuration.xml, or from the original backup created by the former policy module if that module's overlay is still mounted.
+1. Starts from the active audio_policy_configuration.xml. The file must have the expected original layout; if an older audio-policy overlay is still mounted or the XML was already modified, installation aborts. The installer does not use a backup from another module.
 2. Removes the duplicated A2DP devicePort blocks from primary.
 3. Removes the corresponding multi-line self-closing A2DP routes from primary.
 4. Removes the non-loadable legacy module named a2dp.
