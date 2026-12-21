@@ -193,7 +193,7 @@ For a new device, follow [PORTING.md](PORTING.md) and [DEVELOPER.md](DEVELOPER.m
 
 ## 10. Provenance and completeness
 
-This research log is reconstructed from the diagnostic files that were available in the conversation, the two original module ZIPs supplied by the device owner, the captured settings screenshots, and the technical findings preserved in the discussion. The large initial conversation export mentioned by the owner was not present in the current file set or in this repository when these notes were written. This is a technical summary, not a verbatim transcript. Append later measurements and PR revisions as new evidence becomes available.
+This research log is reconstructed from the complete initial conversation export, the original diagnostic files, the two source module ZIPs, the additional Bluetooth HCI trace, the supplied screenshots and the latest bitrate captures. It is a technical reconstruction with commands and measured results, not a verbatim transcript. Append new measurements and changes as further evidence becomes available.
 
 
 ## 11. Additional findings restored from the original investigation
