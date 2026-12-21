@@ -1,0 +1,8 @@
+id=lhdc_xiaomi_sweet_unified
+name=Unified LHDC V5 Fix for Xiaomi sweet
+version=1.0.0
+versionCode=100
+author=ENEIZEM & OpenAI ChatGPT
+description=Combines the LHDC V5 Qualcomm whitelist patch and QTI A2DP audio-policy routing fix for Redmi Note 12 Pro 4G (sweet).
+minMagisk=20400
+updateJson=https://raw.githubusercontent.com/ENEIZEM/Magisk-Module-Fixing-LHDC-on-Xiaomi/main/update.json
