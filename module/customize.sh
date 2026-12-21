@@ -126,8 +126,6 @@ chmod 0644 "$FEATURE_DEST" || fail "Не удалось выставить пр�
 SRC="/vendor/etc/audio/audio_policy_configuration.xml"
 QTI="/vendor/etc/bluetooth_qti_audio_policy_configuration.xml"
 DEST="$MODPATH/system/vendor/etc/audio/audio_policy_configuration.xml"
-BACKUP="$MODPATH/original_audio_policy_configuration.xml"
-OLD_BACKUP="/data/adb/modules/lhdc_qti_policy_sweet/original_audio_policy_configuration.xml"
 INCLUDE='        <xi:include href="/vendor/etc/bluetooth_qti_audio_policy_configuration.xml"/>'
 
 [ -f "$SRC" ] || fail "Не найдена активная аудиополитика: $SRC" "Active audio policy not found: $SRC"
@@ -141,16 +139,10 @@ if [ ! -f /vendor/lib/hw/audio.bluetooth_qti.default.so ] \
 fi
 
 BASE="$SRC"
-if ! grep -Fq '<module name="a2dp" halVersion="2.0">' "$BASE" \
-   || ! grep -Fq 'AUDIO_FORMAT_LHDC' "$BASE"; then
-  if [ -f "$OLD_BACKUP" ] \
-     && grep -Fq '<module name="a2dp" halVersion="2.0">' "$OLD_BACKUP" \
-     && grep -Fq 'AUDIO_FORMAT_LHDC' "$OLD_BACKUP"; then
-    BASE="$OLD_BACKUP"
-  else
-    fail "Не найдена исходная audio_policy_configuration.xml ожидаемой структуры. Отключите старые policy-модули и проверьте XML." "Could not find the original audio policy XML with the expected layout. Disable old policy modules and inspect the XML."
-  fi
-fi
+grep -Fq '<module name="a2dp" halVersion="2.0">' "$BASE" \
+  || fail "Активная audio policy не содержит ожидаемый исходный legacy a2dp-блок. Возможно, другая аудиополитика уже наложена. Отключите прежние аудиополитические изменения, перезагрузитесь и повторите установку." "The active audio policy does not contain the expected original legacy a2dp block. Another audio-policy overlay may still be mounted. Disable prior audio-policy modifications, reboot, and retry."
+grep -Fq 'AUDIO_FORMAT_LHDC' "$BASE" \
+  || fail "В исходной audio policy не найден ожидаемый AUDIO_FORMAT_LHDC. XML не изменён." "The expected AUDIO_FORMAT_LHDC entry is missing from the source audio policy. No XML was changed."
 
 grep -Fq '<module name="primary" halVersion="2.0">' "$BASE" \
   || fail "В исходном XML отсутствует primary" "The source XML has no primary module"
@@ -169,7 +161,6 @@ for tag in "BT A2DP Out" "BT A2DP Headphones" "BT A2DP Speaker"; do
 done
 
 mkdir -p "$(dirname "$DEST")" || fail "Не удалось создать каталог audio policy" "Could not create audio policy overlay directory"
-cp -p "$BASE" "$BACKUP" || fail "Не удалось сохранить исходный XML" "Could not back up source XML"
 cp -p "$BASE" "$DEST" || fail "Не удалось подготовить XML overlay" "Could not stage audio policy XML"
 
 # Remove the three duplicated A2DP output ports from primary.
@@ -226,14 +217,6 @@ chcon "$POLICY_CONTEXT" "$DEST" 2>/dev/null \
   || fail "Не удалось применить SELinux-контекст аудиополитики" "Could not apply audio policy SELinux context"
 chown 0:0 "$DEST" 2>/dev/null
 chmod 0644 "$DEST" || fail "Не удалось установить права аудиополитики" "Could not set audio policy permissions"
-
-# Disable legacy standalone module IDs only after every new overlay has been prepared.
-for OLD_ID in lhdc5_sweet_whitelist_fix lhdc_qti_policy_sweet lhdc_flag_test; do
-  if [ -d "/data/adb/modules/$OLD_ID" ]; then
-    touch "/data/adb/modules/$OLD_ID/disable"
-    msg "Отключён старый модуль: $OLD_ID" "Disabled previous module: $OLD_ID"
-  fi
-done
 
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$LIB32" 0 0 0644

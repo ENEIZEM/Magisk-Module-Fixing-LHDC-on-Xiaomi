@@ -21,7 +21,7 @@ Do not port by changing the device-name check alone. For any other ROM, re-ident
 
 - `README.md`, `README.ru.md`: bilingual user documentation.
 - `module/module.prop`: Magisk module ID, version, authors and updateJson URL.
-- `module/customize.sh`: exact target guards; feature-flag overlay; QTI audio-policy transformation; XML validation; SELinux context and permissions; disables the older standalone module IDs.
+- `module/customize.sh`: exact target guards; source/patched SHA-256 checks; feature-flag overlay; QTI audio-policy transformation; XML structure validation; SELinux context and permissions. It does not inspect or disable other module IDs.
 - `module/system/system_ext/lib` and `lib64`: destinations for patched ARM32 and ARM64 `libbluetooth_qti.so`. Proprietary libraries are not stored in the source tree.
 - `module/META-INF`: Magisk recovery installer entrypoint.
 - `module/README.txt`, `module/SHA256SUMS.txt`: package-local notes and patched library hashes.
@@ -103,7 +103,7 @@ The QTI policy declares a `bluetooth_qti` module with PCM A2DP ports/routes. LHD
 
 ### What the current installer does
 
-1. Reads `/vendor/etc/audio/audio_policy_configuration.xml`, or the untouched backup made by the older policy module if that old overlay is still mounted.
+1. Reads the active `/vendor/etc/audio/audio_policy_configuration.xml`. It must have the expected original structure; if a previous audio-policy overlay is still mounted or the file was changed, installation aborts rather than reading another module's backup.
 2. Removes the three duplicate A2DP output `devicePort` blocks from `primary` (Out, Headphones, Speaker).
 3. Removes their multi-line self-closing `route` entries, stopping at `/>`.
 4. Removes the legacy `<module name="a2dp" ...>` block.
@@ -115,7 +115,7 @@ The QTI policy declares a `bluetooth_qti` module with PCM A2DP ports/routes. LHD
 
 The first route experiment incorrectly moved A2DP routes to `primary`. That changed the output path and caused audio to go to the phone speaker / not to the Bluetooth headphones. The first policy ZIP revisions also used faulty multi-line `sed` ranges; they could leave duplicate routes or remove the wrong block and break both headset and speaker audio.
 
-Those revisions were abandoned. The working transformation is the corrected v1.0.3 behavior: remove the duplicates from primary, remove the unloadable legacy module, and include the existing vendor QTI policy. The current installer performs that transformation with explicit validation. Keep old policy ZIPs disabled.
+Those revisions were abandoned. The working transformation is the corrected v1.0.3 behavior: remove the duplicates from primary, remove the unloadable legacy module, and include the existing vendor QTI policy. The current installer performs that transformation with explicit validation. For an upgrade from an earlier test setup, disable/remove the previous standalone audio-policy overlays and reboot before installing; a clean user does not need any other Magisk module.
 
 ## Runtime validation
 

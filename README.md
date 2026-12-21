@@ -30,12 +30,11 @@ All modifications are systemless Magisk overlays. The module does not write dire
 
 ### Installation
 
-1. The installer automatically disables known older standalone module IDs after preparing the new overlays.
-2. Install `LHDC_Xiaomi_Sweet.zip` from **Magisk → Modules → Install from storage**.
-3. Reboot.
-4. Reconnect the OPPO Enco X3s.
+1. Install `LHDC_Xiaomi_Sweet.zip` from **Magisk → Modules → Install from storage**.
+2. Reboot.
+3. Reconnect the OPPO Enco X3s.
 
-Keep the earlier broken `LHDC_A2DP_Policy_Fix_sweet_v1.0` disabled. Do not enable multiple policy fixes at the same time.
+A clean installation needs only this module. When migrating from an earlier test setup, first disable or remove any previous standalone LHDC / A2DP audio-policy overlays and reboot. Do not stack two audio-policy fixes.
 
 ### How to check
 
@@ -68,7 +67,7 @@ Disable this module in Magisk and reboot. The feature XML, patched libraries and
 - [Porting checklist](docs/PORTING.md)
 - [Custom project license](LICENSE)
 
-The proprietary Qualcomm libraries are not distributed. During installation, the module locates either the exact original or an already-patched ARM32/ARM64 copy by SHA-256. It applies the byte patch only to original files, verifies both resulting hashes and aborts on unknown binaries. This also allows the installer to reuse the verified library overlays from the older standalone whitelist module. See the developer notes before attempting a port.
+The proprietary Qualcomm libraries are not distributed. During installation, the module locates either the exact original or an already-patched ARM32/ARM64 copy by SHA-256. It applies the byte patch only to original files, verifies both resulting hashes and aborts on unknown binaries. The installer does not require or inspect any earlier test-module IDs. See the developer notes before attempting a port.
 
 ## Updates
 

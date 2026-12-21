@@ -16,14 +16,14 @@ The package does not contain Qualcomm proprietary libraries. The patches are gen
 
 INSTALL
 Install this ZIP from Magisk -> Modules -> Install from storage. The installer is locked to the exact device and ROM listed above. It aborts if the original ARM32/ARM64 libraries do not match the recorded SHA-256 hashes or if required audio-policy files are missing. Reboot after successful installation, then reconnect the headset.
-The installer disables known older standalone module IDs after the new overlays are prepared. Keep LHDC_A2DP_Policy_Fix_sweet_v1.0 disabled.
+A clean installation needs only this module. When upgrading from an earlier test setup, disable or remove previous standalone LHDC / A2DP audio-policy overlays and reboot first. The installer does not inspect or disable other module IDs.
 
 VERIFY
 Connect OPPO Enco X3s and play music. The Bluetooth device row may show LHDC or HD Audio (the exact label varies by ROM). Confirm the active codec and route with:
   adb shell dumpsys bluetooth_manager
   adb shell dumpsys media.audio_policy
   adb shell dumpsys media.audio_flinger
-The encoder's LHDC quality mode / transmission bitrate fields determine the actual rate. Developer-options selections are not reliable proof of a persistent bitrate; 900 kbit/s is not claimed by this release.
+The encoder's LHDC quality mode / transmission bitrate fields determine the actual rate. A recent 900-kbit/s Developer-options selection sent `codecSpecific1=0x8003` to the Bluetooth service and the resulting dump reported LOW_256 / 256000 bit/s. A sustained 900-kbit/s stream is not claimed by this release.
 
 ROLLBACK
 Disable this module in Magisk and reboot. All changes are systemless overlays. Keep a recovery/safe-mode route available before installing a device-specific audio module.
