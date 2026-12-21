@@ -23,6 +23,9 @@ public class QualityMappingTest {
 
     @Test
     public void mapsCodecQualityIndicesBackToPreferenceRows() {
+        assertEquals(0, QualityMapping.toMenuPosition(0x8000));
+        assertEquals(1, QualityMapping.toMenuPosition(0x8001));
+        assertEquals(2, QualityMapping.toMenuPosition(0x8002));
         assertEquals(0, QualityMapping.toMenuPosition(0x8003));
         assertEquals(1, QualityMapping.toMenuPosition(0x8004));
         assertEquals(1, QualityMapping.toMenuPosition(0x8005));
