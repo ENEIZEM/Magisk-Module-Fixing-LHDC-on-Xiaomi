@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the unified Magisk ZIP from exact original sweet firmware libraries."""
+"""Build the LHDC V5 Fix Magisk ZIP from exact original sweet firmware libraries."""
 
 from __future__ import annotations
 import argparse
