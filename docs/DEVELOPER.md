@@ -108,6 +108,19 @@ The implementation must change both writeConfigurationValues() and getCurrentA2d
 
 Deployment is not solved: changing DEX invalidates the APK signature; re-signing with another key is not equivalent to the ROM's platform certificate and may fail package/shared-UID verification or alter privileged behavior. No APK has been modified, re-signed, installed, or added to the Magisk module. Do not replace the live system Settings APK. Prefer a reversible runtime-hook proof of concept, scoped only to com.android.settings, if the required framework is already installed and confirmed compatible. Runtime validation must compare the selected menu row, codecSpecific1 request, Bluetooth readback, and the encoder's actual quality mode/bitrate.
 
+## Optional LSPosed add-on
+
+A separate Android APK source project is maintained at `optional-lsposed/lhdc-bitrate-fix/`. It uses legacy Xposed API 82 and declares `com.android.settings` as its only recommended scope. The code observes class loading in the Settings process, then hooks:
+
+- `BluetoothA2dpConfigStore.setLhdcSpecificValue(int)` to map the five stock Preference values to LHDC indices [3,5,6,7,9].
+- `BluetoothLHDCAudioQualityPreferenceController.getCurrentA2dpSettingIndex(BluetoothCodecConfig)` to map codec readback to a menu row.
+
+This is a proof of concept. It has not yet been built or runtime-tested. The project includes mapping unit tests and a GitHub Actions build workflow.
+
+Install the resulting APK as a normal Android app, then manually enable it in LSPosed Manager and verify its only scope is `com.android.settings`. The module is not copied into a special LSPosed folder: it is installed through Android's package manager and then registered/enabled by LSPosed. The scope metadata recommends the Settings package but does not switch the module on.
+
+Do not attempt to automate LSPosed Manager by modifying its private database or internal files from the Magisk installer. The add-on should be published as a separate APK release asset only after build and device testing. It must not be silently installed or activated by the base Magisk module.
+
 ## Sources
 
 - [Magisk module guide](https://topjohnwu.github.io/Magisk/guides.html)
