@@ -1,0 +1,202 @@
+package org.eneizem.lhdcbitratefix;
+
+import de.robv.android.xposed.IXposedHookLoadPackage;
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XposedHelpers;
+import de.robv.android.xposed.callbacks.XC_LoadPackage;
+
+import java.lang.reflect.Method;
+import java.util.Collections;
+import java.util.Map;
+import java.util.WeakHashMap;
+
+/**
+ * Runtime-only correction for the Xiaomi Android 13 Settings LHDC preference.
+ * The module is scoped to com.android.settings in its Xposed metadata.
+ */
+public final class LhdcBitrateHook implements IXposedHookLoadPackage {
+    private static final String TAG = "[LHDC-V5-Bitrate-Fix]";
+    private static final String SETTINGS_PACKAGE = "com.android.settings";
+    private static final String CONFIG_STORE_SUFFIX = "BluetoothA2dpConfigStore";
+    private static final String CONTROLLER_SUFFIX =
+            "BluetoothLHDCAudioQualityPreferenceController";
+    private static final String CODEC_CONFIG_CLASS = "android.bluetooth.BluetoothCodecConfig";
+
+    private static final Map<Class<?>, Boolean> HOOKED_CLASSES =
+            Collections.synchronizedMap(new WeakHashMap<Class<?>, Boolean>());
+
+    @Override
+    public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
+        if (!SETTINGS_PACKAGE.equals(lpparam.packageName)) {
+            return;
+        }
+
+        log("attached to Settings process; waiting for LHDC classes");
+        installClassLoadObserver();
+    }
+
+    private static void installClassLoadObserver() {
+        try {
+            XposedHelpers.findAndHookMethod(
+                    ClassLoader.class,
+                    "loadClass",
+                    String.class,
+                    boolean.class,
+                    new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            if (param.hasThrowable()) {
+                                return;
+                            }
+
+                            Object nameArg = param.args[0];
+                            Object result = param.getResult();
+                            if (!(nameArg instanceof String) || !(result instanceof Class<?>)) {
+                                return;
+                            }
+
+                            String className = (String) nameArg;
+                            Class<?> loadedClass = (Class<?>) result;
+
+                            if (className.endsWith(CONFIG_STORE_SUFFIX)) {
+                                installConfigStoreHook(loadedClass);
+                            } else if (className.endsWith(CONTROLLER_SUFFIX)) {
+                                installControllerHook(loadedClass);
+                            }
+                        }
+                    });
+            log("class-load observer installed");
+        } catch (Throwable t) {
+            log("failed to install class-load observer: " + t);
+        }
+    }
+
+    private static void installConfigStoreHook(Class<?> targetClass) {
+        if (alreadyHooked(targetClass)) {
+            return;
+        }
+
+        for (Method method : targetClass.getDeclaredMethods()) {
+            if (!"setLhdcSpecificValue".equals(method.getName())) {
+                continue;
+            }
+
+            Class<?>[] params = method.getParameterTypes();
+            if (params.length != 1 || params[0] != int.class) {
+                continue;
+            }
+
+            try {
+                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        if (param.args == null || param.args.length != 1
+                                || !(param.args[0] instanceof Integer)) {
+                            return;
+                        }
+
+                        int original = (Integer) param.args[0];
+                        int corrected = QualityMapping.toCodecSpecificValue(original);
+                        if (corrected != original) {
+                            param.args[0] = corrected;
+                            log("forward map: 0x" + hex(original)
+                                    + " -> 0x" + hex(corrected));
+                        }
+                    }
+                });
+                markHooked(targetClass);
+                log("hooked " + targetClass.getName() + ".setLhdcSpecificValue(int)");
+                return;
+            } catch (Throwable t) {
+                log("failed to hook ConfigStore setter: " + t);
+                return;
+            }
+        }
+
+        log("ConfigStore setter not found in " + targetClass.getName());
+    }
+
+    private static void installControllerHook(Class<?> targetClass) {
+        if (alreadyHooked(targetClass)) {
+            return;
+        }
+
+        for (Method method : targetClass.getDeclaredMethods()) {
+            if (!"getCurrentA2dpSettingIndex".equals(method.getName())
+                    || method.getReturnType() != int.class) {
+                continue;
+            }
+
+            Class<?>[] params = method.getParameterTypes();
+            if (params.length != 1 || !CODEC_CONFIG_CLASS.equals(params[0].getName())) {
+                continue;
+            }
+
+            try {
+                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        if (param.args == null || param.args.length != 1
+                                || param.args[0] == null) {
+                            return;
+                        }
+
+                        try {
+                            Object raw = XposedHelpers.callMethod(
+                                    param.args[0], "getCodecSpecific1");
+                            if (!(raw instanceof Number)) {
+                                return;
+                            }
+
+                            long codecSpecific1 = ((Number) raw).longValue();
+                            int menuPosition =
+                                    QualityMapping.toMenuPosition(codecSpecific1);
+                            if (menuPosition != QualityMapping.NO_MAPPING) {
+                                Object original = param.getResult();
+                                param.setResult(menuPosition);
+                                if (!(original instanceof Integer)
+                                        || ((Integer) original) != menuPosition) {
+                                    log("reverse map: codecSpecific1=0x"
+                                            + Long.toHexString(codecSpecific1)
+                                            + " -> menu row " + menuPosition);
+                                }
+                            }
+                        } catch (Throwable t) {
+                            log("reverse mapping failed: " + t);
+                        }
+                    }
+                });
+                markHooked(targetClass);
+                log("hooked " + targetClass.getName()
+                        + ".getCurrentA2dpSettingIndex(BluetoothCodecConfig)");
+                return;
+            } catch (Throwable t) {
+                log("failed to hook controller reader: " + t);
+                return;
+            }
+        }
+
+        log("controller reader not found in " + targetClass.getName());
+    }
+
+    private static boolean alreadyHooked(Class<?> clazz) {
+        synchronized (HOOKED_CLASSES) {
+            return HOOKED_CLASSES.containsKey(clazz);
+        }
+    }
+
+    private static void markHooked(Class<?> clazz) {
+        synchronized (HOOKED_CLASSES) {
+            HOOKED_CLASSES.put(clazz, Boolean.TRUE);
+        }
+    }
+
+    private static String hex(int value) {
+        return String.format("%04X", value & 0xFFFF);
+    }
+
+    private static void log(String message) {
+        XposedBridge.log(TAG + " " + message);
+    }
+}
