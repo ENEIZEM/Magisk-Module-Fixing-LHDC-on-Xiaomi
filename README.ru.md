@@ -58,7 +58,7 @@ adb shell dumpsys media.audio_flinger | grep -E 'BLUETOOTH_A2DP|Output devices:|
 
 ### Дополнительное исправление битрейта
 
-Для ошибки индексов в меню Settings разрабатывается отдельный APK-модуль LSPosed. Он не включён в основной Magisk ZIP; его нужно установить и включить вручную в LSPosed Manager, выбрав только `com.android.settings`. Модуль экспериментальный и пока не проверен в runtime. См. [исходники и инструкции дополнительного модуля](optional-lsposed/lhdc-bitrate-fix/README.ru.md).
+Для ошибки индексов в меню Settings разрабатывается отдельный APK-модуль LSPosed. Он не включён в основной Magisk ZIP; его нужно установить и включить вручную в LSPosed Manager, выбрав только `com.android.settings`. Debug APK успешно собран, а unit-тесты таблицы прошли в GitHub Actions run 50860488595, но модуль ещё не установлен и не проверен в runtime. Это тестовая сборка, а не постоянный канал обновлений. См. [исходники и инструкции дополнительного модуля](optional-lsposed/lhdc-bitrate-fix/README.ru.md).
 
 ### Откат
 
