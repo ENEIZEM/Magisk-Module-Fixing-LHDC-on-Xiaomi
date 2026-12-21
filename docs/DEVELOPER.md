@@ -112,7 +112,7 @@ The QTI policy declares a `bluetooth_qti` module with PCM A2DP ports/routes. LHD
 
 The first route experiment incorrectly moved A2DP routes to `primary`. That changed the output path and caused audio to go to the phone speaker / not to the Bluetooth headphones. The first policy ZIP revisions also used faulty multi-line `sed` ranges; they could leave duplicate routes or remove the wrong block and break both headset and speaker audio.
 
-Those revisions were abandoned. The working transformation is the corrected v1.0.3 behavior: remove the duplicates from primary, remove the unloadable legacy module, and include the existing vendor QTI policy. The unified installer now performs that transformation with explicit validation. Keep old policy ZIPs disabled.
+Those revisions were abandoned. The working transformation is the corrected v1.0.3 behavior: remove the duplicates from primary, remove the unloadable legacy module, and include the existing vendor QTI policy. The current installer performs that transformation with explicit validation. Keep old policy ZIPs disabled.
 
 ## A2DP hardware offload: two experiments, not part of the module
 
