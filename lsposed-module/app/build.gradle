@@ -1,0 +1,25 @@
+plugins {
+    id "com.android.application"
+}
+android {
+    namespace "org.eneizem.lhdcbitratefix"
+    compileSdk 34
+    defaultConfig {
+        applicationId "org.eneizem.lhdcbitratefix"
+        minSdk 26
+        targetSdk 33
+        versionCode 3
+        versionName "0.3.0-diagnostics"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+dependencies {
+    compileOnly "de.robv.android.xposed:api:82"
+    testImplementation "junit:junit:4.13.2"
+}

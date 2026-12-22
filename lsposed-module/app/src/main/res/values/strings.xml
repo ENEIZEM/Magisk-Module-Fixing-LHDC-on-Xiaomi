@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LHDC V5 Bitrate Fix</string>
+    <string name="xposed_description">Corrects Xiaomi LHDC V5 quality-menu mapping and traces the A2DP preference request path. Scope: Settings and Bluetooth.</string>
+    <string name="instructions">LHDC V5 Bitrate Fix — diagnostics 0.3.0
+
+This optional LSPosed module does not modify Settings.apk or the Bluetooth stack configuration.
+
+Activation:
+1. Install this APK as a normal Android application.
+2. Open LSPosed Manager → Modules → LHDC V5 Bitrate Fix.
+3. Enable the module and select both com.android.settings and com.android.bluetooth in Scope.
+4. Force-stop Settings and Bluetooth from LSPosed Manager, or reboot.
+
+Settings diagnostics:
+• menu ConfigStore writes and the corrected LHDC index
+• createCodecConfig result
+• actual BluetoothA2dp.setCodecConfigPreference call, its codecSpecific1 value and caller stack
+
+Bluetooth diagnostics (read-only):
+• A2dpService.setCodecConfigPreference request
+• A2dpCodecConfig selectable-capability check and current/requested configs
+• A2dpNativeInterface request passed to native
+• A2dpStateMachine incoming and resulting codec configurations
+
+Mapping:
+256 → LHDC index 3 (0x8003)
+400 → LHDC index 5 (0x8005)
+500/560 → LHDC index 6 (0x8006)
+900 → LHDC index 7 (0x8007)
+Auto → LHDC index 9 (0x8009)
+
+This is an experimental diagnostics build. A selected menu row or a ConfigStore value does not prove that the encoder is transmitting at that bitrate. Confirm the Settings API request, Bluetooth service/native handoff, resulting codec state, and encoder runtime bitrate.</string>
+</resources>

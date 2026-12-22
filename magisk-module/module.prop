@@ -1,0 +1,8 @@
+id=lhdc_xiaomi_sweet
+name=LHDC V5 Fix for Xiaomi sweet
+version=1.1.0
+versionCode=110
+author=ENEIZEM & OpenAI ChatGPT
+description=Enables the Xiaomi sweet LHDC feature flag, patches the Qualcomm LHDC V5 device whitelist, and routes A2DP through the QTI Bluetooth Audio HAL.
+minMagisk=20400
+updateJson=https://raw.githubusercontent.com/ENEIZEM/Magisk-Module-Fixing-LHDC-on-Xiaomi/main/update.json

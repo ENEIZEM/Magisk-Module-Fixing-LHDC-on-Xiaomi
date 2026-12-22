@@ -1,0 +1,49 @@
+CUSTOM ATTRIBUTION — NON-COMMERCIAL LICENSE
+
+Copyright (c) 2026 ENEIZEM and project contributors
+Project: Magisk-Module-Fixing-LHDC-on-Xiaomi
+Original repository:
+https://github.com/ENEIZEM/Magisk-Module-Fixing-LHDC-on-Xiaomi
+
+1. Permission
+Permission is granted to use, study, copy, modify and redistribute the original
+project's scripts, documentation, build tools and other original source files,
+provided that all conditions below are followed.
+
+2. Attribution and source link
+Any redistribution, public fork, derivative work or repackaging must retain this
+license and provide a clear, visible link to the original repository:
+https://github.com/ENEIZEM/Magisk-Module-Fixing-LHDC-on-Xiaomi
+The original project and its authors must not be presented as the redistributor's
+own work. Modified versions must be identified as modified.
+
+3. Non-commercial use
+The project source files may be redistributed and used for non-commercial
+purposes. Commercial sale, paid bundling, paid support that includes the project,
+or other commercial exploitation requires prior written permission from ENEIZEM.
+
+4. Device-specific and safety notice
+This project modifies Android Bluetooth compatibility and audio-policy behavior
+through a systemless Magisk overlay. It is built for a narrowly identified device
+and firmware. Installation on unsupported devices or builds may cause Bluetooth,
+audio or boot problems. The user is responsible for backups and recovery access.
+
+5. Third-party components and vendor binaries
+This license applies only to original files authored for this project, including
+scripts, documentation and build tools. It does NOT relicense, transfer or grant
+rights to Qualcomm, Xiaomi, Google, Savitech, OPPO or other third-party code,
+firmware, libraries, trademarks or proprietary binaries. Those remain subject to
+their respective owners' terms. Vendor libraries are intentionally excluded from
+the public source repository; a user must obtain them from their own device.
+
+6. Disclaimer
+THE PROJECT SOURCE FILES ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. TO THE MAXIMUM EXTENT
+PERMITTED BY LAW, THE AUTHORS AND CONTRIBUTORS SHALL NOT BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY ARISING FROM USE, MODIFICATION OR DISTRIBUTION OF THE
+PROJECT.
+
+7. No endorsement
+Names of manufacturers and product models are used only to identify compatibility
+targets. No manufacturer endorses this project.
