@@ -52,13 +52,11 @@ Look for `codecName:LHDC V5`, `Current Codec: LHDC V5`, a non-zero handle for `b
 
 ### Developer options and bitrate
 
-Developer options show fixed LHDC quality choices and an adaptive option. Static inspection has identified a Settings mapping defect: the 900-kbit/s row is sent as codecSpecific1=0x8003, so Bluetooth selects LOW_256 / 256000 bit/s; encoder samples showed about 259–264 kbit/s. The paired Settings-controller correction is documented but not implemented or installed. A sustained 900-kbit/s stream is not confirmed. The identified correction is a paired Settings-controller mapping [3,5,6,7,9], but it has not been implemented or runtime-tested. See [Technical findings](docs/RESEARCH.md).
+The stock Settings controller used the selected menu row as the LHDC quality index. The optional LSPosed add-on corrects the forward mapping to [3,5,6,7,9]. Runtime testing confirms that selecting 900 kbit/s now sends `codecSpecific1=0x8007` through the Android Bluetooth Java path. However, the subsequent active codec event is still `0x8003`; HCI packet cadence and the encoder dump remain consistent with `LOW_256 / 256000`. The menu-mapping part is fixed, but actual 900-kbit/s operation is **not** achieved yet. See the [runtime diagnostics report](docs/LSPOSED_RUNTIME_DIAGNOSTICS.md) and [technical findings](docs/RESEARCH.md).
 
+### Optional LSPosed add-on
 
-
-### Optional bitrate-fix add-on
-
-A separate LSPosed APK is being developed for the Settings menu-index bug. It is not included in the base Magisk ZIP and must be installed and enabled manually in LSPosed Manager, scoped only to `com.android.settings`. Its debug APK compiled and its mapping unit tests passed in GitHub Actions run 50860488595, but it has not yet been installed or runtime-validated. The debug build is for a first test, not a permanent update channel. See [the optional module source and instructions](optional-lsposed/lhdc-bitrate-fix/README.md).
+A separate APK project is maintained in `lsposed-module/`. It is not included in the base Magisk ZIP. Install it as a normal Android app, then manually enable it in LSPosed Manager with both `com.android.settings` and `com.android.bluetooth` scopes. Version 0.3.0-diagnostics is runtime-tested: it converts and submits the 900-kbit/s request correctly, but the active codec remains LOW_256. It is a debug diagnostic build, not a stable public release. See the [module instructions](lsposed-module/README.md).
 
 ### Rollback
 

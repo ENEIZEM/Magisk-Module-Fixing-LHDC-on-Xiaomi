@@ -20,11 +20,11 @@ Do not port by changing the device-name check alone. For any other ROM, re-ident
 ## Repository layout
 
 - `README.md`, `README.ru.md`: bilingual user documentation.
-- `module/module.prop`: Magisk module ID, version, authors and updateJson URL.
-- `module/customize.sh`: exact target guards; source/patched SHA-256 checks; feature-flag overlay; QTI audio-policy transformation; XML structure validation; SELinux context and permissions. It does not inspect or disable other module IDs.
-- `module/system/system_ext/lib` and `lib64`: destinations for patched ARM32 and ARM64 `libbluetooth_qti.so`. Proprietary libraries are not stored in the source tree.
-- `module/META-INF`: Magisk recovery installer entrypoint.
-- `module/README.txt`, `module/SHA256SUMS.txt`: package-local notes and patched library hashes.
+- `magisk-module/module.prop`: Magisk module ID, version, authors and updateJson URL.
+- `magisk-module/customize.sh`: exact target guards; source/patched SHA-256 checks; feature-flag overlay; QTI audio-policy transformation; XML structure validation; SELinux context and permissions. It does not inspect or disable other module IDs.
+- `magisk-module/system/system_ext/lib` and `lib64`: destinations for patched ARM32 and ARM64 `libbluetooth_qti.so`. Proprietary libraries are not stored in the source tree.
+- `magisk-module/META-INF`: Magisk recovery installer entrypoint.
+- `magisk-module/README.txt`, `magisk-module/SHA256SUMS.txt`: package-local notes and patched library hashes.
 - `tools/patch_whitelist.py`: fixed-build, SHA-256-guarded instruction patcher.
 - `tools/build_module.py`: Magisk ZIP builder from original phone libraries.
 - `docs/RESEARCH.md`: verified technical findings, diagnostic commands and bitrate status.
@@ -106,28 +106,25 @@ The live second row was confirmed as 400 kbit/s. Use the fixed row-to-index mapp
 
 The implementation must change both writeConfigurationValues() and getCurrentA2dpSettingIndex() as a pair. Do not change ConfigStore, the entryValues resource array, codec fields 2–4, offload properties, or encoder internals for this fix.
 
-Deployment is not solved: changing DEX invalidates the APK signature; re-signing with another key is not equivalent to the ROM's platform certificate and may fail package/shared-UID verification or alter privileged behavior. No APK has been modified, re-signed, installed, or added to the Magisk module. Do not replace the live system Settings APK. Prefer a reversible runtime-hook proof of concept, scoped only to com.android.settings, if the required framework is already installed and confirmed compatible. Runtime validation must compare the selected menu row, codecSpecific1 request, Bluetooth readback, and the encoder's actual quality mode/bitrate.
+Deployment is not solved: changing DEX invalidates the APK signature; re-signing with another key is not equivalent to the ROM's platform certificate and may fail package/shared-UID verification or alter privileged behavior. The system Settings APK remains untouched and is not re-signed by this project. A reversible LSPosed runtime hook is now installed and tested: its forward Settings-to-Bluetooth mapping is confirmed, while the actual 900-kbit/s encoder transition remains unresolved. See the runtime diagnostics report.
 
 ## Optional LSPosed add-on
 
-A separate Android APK source project is maintained at `optional-lsposed/lhdc-bitrate-fix/`. It uses legacy Xposed API 82 and declares `com.android.settings` as its only recommended scope. The code observes class loading in the Settings process, then hooks:
+The separate APK source project is located in `lsposed-module/`. It uses legacy Xposed API 82 and recommends both `com.android.settings` and `com.android.bluetooth` scopes. The scope array in the APK already contains both packages; LSPosed Manager still requires the user to enable the module and select the scopes manually.
 
-- `BluetoothA2dpConfigStore.setLhdcSpecificValue(int)` to map the five stock Preference values to LHDC indices [3,5,6,7,9].
-- `BluetoothLHDCAudioQualityPreferenceController.getCurrentA2dpSettingIndex(BluetoothCodecConfig)` to map codec readback to a menu row.
+The add-on hooks the Settings ConfigStore setter and codec-config creation path, then observes the Settings BluetoothA2dp API and the Bluetooth service/native-interface path. Its forward row mapping is [3,5,6,7,9].
 
-This is a proof of concept. It has not yet been built or runtime-tested. The project includes mapping unit tests and a GitHub Actions build workflow.
+### Runtime result
 
-Install the resulting APK as a normal Android app, then manually enable it in LSPosed Manager and verify its only scope is `com.android.settings`. The module is not copied into a special LSPosed folder: it is installed through Android's package manager and then registered/enabled by LSPosed. The scope metadata recommends the Settings package but does not switch the module on.
+The 0.3.0-diagnostics build was installed and tested on the target phone on 2026-12-22. The 256-kbit/s selection mapped `0x8000 → 0x8003` and changed the active codec and HCI media-stream format. The 900-kbit/s selection mapped `0x8003 → 0x8007`; the value reached BluetoothA2dp, A2dpService, A2dpCodecConfig and A2dpNativeInterface, whose Java/JNI wrapper returned `true`. The following active codec event still reported `0x8003`, and the encoder/dump remained at LOW_256 / 256000 bit/s.
 
-Do not attempt to automate LSPosed Manager by modifying its private database or internal files from the Magisk installer. The add-on should be published as a separate APK release asset only after build and device testing. It must not be silently installed or activated by the base Magisk module.
+This proves that the LSPosed module performs the Settings-side mapping and submits the corrected request. It does not yet achieve a 900-kbit/s stream. The downstream point that restores or selects `0x8003` remains unidentified. The logs do not establish that the headset is responsible.
 
+### Known hook limitations
 
+The runtime log says the reverse/current-row reader hook was not found in `BluetoothQualityDialogPreferenceController`; reverse UI readback is not yet validated. A diagnostic attempt to hook the abstract base `writeConfigurationValues(int)` also fails, but the concrete controller override is hooked and executes. The abstract-method attempt should be skipped in a cleanup build.
 
-### Build and test status
-
-GitHub Actions run 50860488595 completed successfully on 2026-12-21. Gradle compilation, mapping unit tests, APK assembly, and artifact upload passed. The generated APK is a debug build, not a release-signed package. It has not been installed or runtime-tested on the target device. A stable project release key has not yet been configured; a later APK signed by a different key may require uninstalling the test build before installation.
-
-After activation, inspect LSPosed Manager logs for the `[LHDC-V5-Bitrate-Fix]` tag. Expected messages include successful attachment to the supported build, installation of both method hooks, and forward/reverse mapping messages. Absence of the hook messages means the module has not been verified active.
+See the [runtime diagnostics report](LSPOSED_RUNTIME_DIAGNOSTICS.md) and the [LSPosed module README](../lsposed-module/README.md). The APK is a debug build; it must remain separate from the base Magisk module until the actual bitrate issue is resolved and verified.
 
 ## Sources
 

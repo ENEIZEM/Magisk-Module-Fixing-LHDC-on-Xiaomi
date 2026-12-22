@@ -1,3 +1,5 @@
+**Languages**: [English](PORTING.md) | [Русский](PORTING.ru.md)
+
 # Porting checklist
 
 This module is locked to Redmi Note 12 Pro 4G (2209116AG / sweet), Android 13 SDK 33, HyperOS V816.0.34.0.THGMIXM. Treat it as a case study, not a universal Qualcomm LHDC fix.

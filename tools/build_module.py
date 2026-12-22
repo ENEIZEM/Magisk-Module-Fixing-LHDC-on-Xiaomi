@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the installable Magisk ZIP from the repository's module/ source tree."""
+"""Build the installable Magisk ZIP from the repository's magisk-module/ source tree."""
 
 from __future__ import annotations
 import argparse
@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULE = ROOT / "module"
+MODULE = ROOT / "magisk-module"
 REQUIRED = [MODULE / "module.prop", MODULE / "customize.sh", MODULE / "META-INF/com/google/android/update-binary", MODULE / "META-INF/com/google/android/updater-script", MODULE / "LICENSE.txt"]
 
 def main() -> None:

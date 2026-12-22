@@ -4,9 +4,9 @@
 
 ## Tested configuration
 
-- Xiaomi Redmi Note 12 Pro 4G, model §2209116AG§, codename §sweet§.
-- Qualcomm SM7150; board platform §sm6150§.
-- Android 13 / SDK 33, HyperOS build §V816.0.34.0.THGMIXM§.
+- Xiaomi Redmi Note 12 Pro 4G, model `2209116AG`, codename `sweet`.
+- Qualcomm SM7150; board platform `sm6150`.
+- Android 13 / SDK 33, HyperOS build `V816.0.34.0.THGMIXM`.
 - Headset: OPPO Enco X3s.
 
 The findings below apply only to this device and firmware. They are not a generic Qualcomm LHDC fix.
@@ -15,66 +15,57 @@ The findings below apply only to this device and firmware. They are not a generi
 
 ### Xiaomi feature flag
 
-The original §/product/etc/device_features/sweet.xml§ had §support_lhdc=false§. The module changes only this value to §true§. It does not add or modify §support_lhdc_offload§.
+The original `/product/etc/device_features/sweet.xml` had `support_lhdc=false`. The module changes only this value to `true`. It does not add or modify `support_lhdc_offload`.
 
 ### Qualcomm LHDC V5 whitelist
 
-The Qualcomm QTI Bluetooth library rejected the product name §sweet§ in §is_support_lhdc5()§. The module applies a build-specific patch to the ARM32 and ARM64 §libbluetooth_qti.so§ files.
+The Qualcomm QTI Bluetooth library rejected the product name `sweet` in `is_support_lhdc5()`. The module applies a build-specific patch to the ARM32 and ARM64 `libbluetooth_qti.so` files.
 
 | ABI | File offset | Instruction change | Original SHA-256 | Patched SHA-256 |
 |---|---:|---|---|---|
-| ARM64 | §0x48E228§ | §CSET W0, EQ§ → §MOV W0, #1§ | §4fb92ba550d1287224a489ddc89ffa27f8000cb883eb2358c7d09376c64a3734§ | §6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14§ |
-| ARM32 Thumb | §0x2EB9C2§ | Boolean return → §MOVS R0,#1; NOP; NOP§ | §6c4c024a61c652fed253f435e141498b848c8db52f861011733068f8e1b0948e§ | §a3bc3adb4f7c17917638a3cf4d12a352489fa9c08fd7389b2783c02e435d2dff§ |
+| ARM64 | `0x48E228` | `CSET W0, EQ` → `MOV W0, #1` | `4fb92ba550d1287224a489ddc89ffa27f8000cb883eb2358c7d09376c64a3734` | `6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14` |
+| ARM32 Thumb | `0x2EB9C2` | Boolean return → `MOVS R0,#1; NOP; NOP` | `6c4c024a61c652fed253f435e141498b848c8db52f861011733068f8e1b0948e` | `a3bc3adb4f7c17917638a3cf4d12a352489fa9c08fd7389b2783c02e435d2dff` |
 
 The patcher checks the complete source and output hashes. These offsets must not be reused on another firmware build.
 
 ### QTI A2DP audio-policy route
 
-The active policy contained an unloadable legacy §a2dp§ module and duplicate A2DP outputs under §primary§. The systemless correction removes those entries and includes the existing vendor file §/vendor/etc/bluetooth_qti_audio_policy_configuration.xml§. It validates the expected XML structure and preserves the source SELinux context and file permissions.
+The active policy contained an unloadable legacy `a2dp` module and duplicate A2DP outputs under `primary`. The systemless correction removes those entries and includes the existing vendor file `/vendor/etc/bluetooth_qti_audio_policy_configuration.xml`. It validates the expected XML structure and preserves the source SELinux context and file permissions.
 
-The module does not modify physical §/vendor§ files or VINTF.
+The module does not modify physical `/vendor` files or VINTF.
 
 ### Runtime playback
 
 With Enco X3s connected and music playing, the following were verified:
 
 - Bluetooth reports LHDC V5, codec type 19, 48 kHz, 24-bit, stereo.
-- The §bluetooth_qti§ audio-policy module loads with a non-zero handle.
-- AudioFlinger routes audio to §AUDIO_DEVICE_OUT_BLUETOOTH_A2DP§.
+- The `bluetooth_qti` audio-policy module loads with a non-zero handle.
+- AudioFlinger routes audio to `AUDIO_DEVICE_OUT_BLUETOOTH_A2DP`.
 - The vendor LHDC V5 software encoder reads PCM and emits encoded packets.
 
-This confirms the LHDC V5 software-encoding path. It does not establish hardware offload. The generic §A2dpOffloadEnabled§ service field is not proof that LHDC itself is offloaded.
+This confirms the LHDC V5 software-encoding path. It does not establish hardware offload. The generic `A2dpOffloadEnabled` service field is not proof that LHDC itself is offloaded.
 
 ## Bitrate status
 
 The Developer-options menu offers fixed quality choices, including 900 kbit/s, and an adaptive option. A menu selection is a request, not proof of the active encoder rate.
 
-The latest 900-kbit/s selection test showed:
-
-- The A2DP codec-preference API was called.
-- The Bluetooth service received §codecSpecific1=0x8003§; the native callback returned the same value.
-- The Bluetooth dump reported §LOW_256 / 256000 bit/s§.
-- Encoder log samples reported a current data rate of about **259–264 kbit/s**, with packet usage of 97.44%.
-
-The encoder measurements are consistent with the LOW_256 mode. They do not show a 900-kbit/s stream. A vendor parser message containing §HIGH (900 Kbps)§ is an intermediate configuration result, not the final encoder status.
-
-The reason the visible 900-kbit/s choice produces §0x8003§ remains unresolved. The OEM menu mapping and the vendor codec-configuration path need to be understood before attempting a forced bitrate change.
+The pre-LSPosed baseline test showed the stock Settings controller sending `codecSpecific1=0x8003` for the 900-kbit/s row. That observation matched the static Settings analysis: the controller used the row position instead of the LHDC quality index. The optional LSPosed add-on now corrects this forward mapping at runtime; see the 2026-12-22 results below. The active 900-kbit/s mode is still not achieved.
 
 ### LHDC V5 quality-index reference
 
-The following mapping is used to interpret §codecSpecific1§. The active encoder status remains the runtime confirmation.
+The following mapping is used to interpret `codecSpecific1`. The active encoder status remains the runtime confirmation.
 
 | codecSpecific1 | Index | Mode | Nominal bitrate at 48 kHz |
 |---:|---:|---|---:|
-| §0x8003§ | 3 | LOW_256 | 256 kbit/s |
-| §0x8004§ | 4 | LOW_320 | 320 kbit/s |
-| §0x8005§ | 5 | LOW | 400 kbit/s |
-| §0x8006§ | 6 | MID | 500 kbit/s |
-| §0x8007§ | 7 | HIGH | 900 kbit/s |
-| §0x8008§ | 8 | HIGH1 | 1000 kbit/s |
-| §0x8009§ | 9 | AUTO/adaptive | Adaptive |
+| `0x8003` | 3 | LOW_256 | 256 kbit/s |
+| `0x8004` | 4 | LOW_320 | 320 kbit/s |
+| `0x8005` | 5 | LOW | 400 kbit/s |
+| `0x8006` | 6 | MID | 500 kbit/s |
+| `0x8007` | 7 | HIGH | 900 kbit/s |
+| `0x8008` | 8 | HIGH1 | 1000 kbit/s |
+| `0x8009` | 9 | AUTO/adaptive | Adaptive |
 
-§mCodecPriority=1000000§ is a priority value, not a bitrate. The meaning of §codecSpecific2=0xC000§ has not been independently established.
+`mCodecPriority=1000000` is a priority value, not a bitrate. The meaning of `codecSpecific2=0xC000` has not been independently established.
 
 ### OEM Settings implementation
 
@@ -131,45 +122,45 @@ No public ready-made module was found that documents the exact paired fix for th
 
 The target LSPosed v2.2.3 (build 7982, released 2026-12-18) supports both legacy Xposed modules and modern libxposed API modules. The optional add-on source is therefore implemented using the legacy Xposed API 82 entry point to retain compatibility with older LSPosed releases as well. Official references: [ExtA2DP README](https://github.com/anonymix007/ExtA2DP), [ExtA2DP releases](https://github.com/anonymix007/ExtA2DP/releases), [LSPosed README and compatibility](https://github.com/LSPosed/LSPosed#readme).
 
-#### Optional LSPosed proof of concept
+#### Optional LSPosed add-on — runtime-validated request path
 
-Source is located in `optional-lsposed/lhdc-bitrate-fix/`. It defines a regular Android APK module (not a Magisk ZIP), scoped only to `com.android.settings`. It hooks the ConfigStore setter for the forward mapping and the controller's current-index reader for the reverse mapping. The table is [3,5,6,7,9]. Old positional values 0–2 are retained as display aliases so settings saved by the unpatched controller do not suddenly display as Auto.
+The APK source is in `lsposed-module/`. It is a regular Android APK, not a Magisk ZIP. It is enabled manually in LSPosed Manager with both `com.android.settings` and `com.android.bluetooth` scopes. GitHub Actions run 50882728513 built the 0.3.0-diagnostics APK; the APK was subsequently installed and tested on the target phone.
 
-The optional LSPosed project is now buildable: GitHub Actions run 50860488595 completed successfully on 2026-12-21. The Gradle Java compilation, mapping unit-test task, APK assembly and artifact upload all passed. A debug APK was uploaded as the `LHDC-V5-Bitrate-Fix-debug` workflow artifact. It is not a signed public release and has not been installed or runtime-tested on the phone. The debug build does not use a project-maintained release signing key, so do not assume future APK builds can update it in place.
+The runtime test confirms that the add-on maps the 900-kbit/s row to `0x8007` and passes it through BluetoothA2dp, A2dpService, A2dpCodecConfig and A2dpNativeInterface. The Java/JNI wrapper returns `true`, but the next active codec event reports `0x8003` and the encoder remains at LOW_256 / 256000 bit/s. Thus the Settings-side mapping is corrected; the unresolved issue is downstream of that submission. The logs do not prove that the headset rejected the request.
 
-The normal activation path is install APK → enable module in LSPosed Manager → confirm Settings-only scope → force-stop Settings or reboot. Scope metadata recommends Settings but does not silently enable the module.
+The reverse/current-row hook is not installed on the actual Settings controller, so reverse UI readback is not runtime-validated. The diagnostic attempt to hook the abstract base `writeConfigurationValues(int)` also fails; the concrete override is hooked and works. See [the full runtime report](LSPOSED_RUNTIME_DIAGNOSTICS.md) and [the add-on README](../lsposed-module/README.md).
 
-The main Magisk installer will not edit the LSPosed Manager database, force-enable modules, or install the add-on silently. There is no documented stable public switch for toggling a third-party module on from `customize.sh`. Publish a separately signed APK release asset after build and device validation; keep the base Magisk package independent.
+The add-on remains separate from the base Magisk installer. It does not modify the LSPosed Manager database or silently install/activate itself.
 
 ## Why no forced-bitrate service is included
 
 The encoder library exposes bitrate-related functions, but the setter requires a live encoder handle. Its lifecycle and the correct call path in this vendor build have not been verified. Guessing a handle or patching a configuration field could break Bluetooth or desynchronize the phone and headset.
 
-The current module therefore does not force a bitrate or change Bluetooth offload properties. A separate, temporary test of §persist.bluetooth.a2dp_offload.disabled§ broke audio routing and did not improve LHDC bitrate; do not apply that property as an LHDC fix.
+The current module therefore does not force a bitrate or change Bluetooth offload properties. A separate, temporary test of `persist.bluetooth.a2dp_offload.disabled` broke audio routing and did not improve LHDC bitrate; do not apply that property as an LHDC fix.
 
 ## Useful diagnostics
 
 Connect the headset, start playback, and inspect the active codec and audio route:
 
-§§§sh
+```sh
 adb shell dumpsys bluetooth_manager | grep -E 'mCodecConfig:|codecName:|mCodecSpecific1|Current Codec:|LHDC quality mode|LHDC transmission bitrate'
 adb shell dumpsys media.audio_policy | grep -E 'bluetooth_qti|a2dp|A2DP|Handle:|Available output devices'
 adb shell dumpsys media.audio_flinger | grep -E 'BLUETOOTH_A2DP|Output devices:|HAL format:|Sample rate:'
-§§§
+```
 
 To capture the preference change while music is playing:
 
-§§§sh
+```sh
 adb logcat -c
 # Select a quality option, then capture the log:
 adb logcat -d -v threadtime > lhdc_preference_capture.txt
-§§§
+```
 
 On Windows CMD, filter the capture with:
 
-§§§bat
+```bat
 findstr /I "DevSettingsDashboard BluetoothA2dp setCodecConfigPreference A2dpService A2dpNativeInterface a2dp_vendor_lhdcv5 lhdcv5BT_enc a2dp_vendor_lhdcv5_encoder" lhdc_preference_capture.txt
-§§§
+```
 
 Do not treat the Developer-options label as a measured bitrate. Check the codec configuration and encoder status together.
 

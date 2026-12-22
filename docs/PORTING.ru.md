@@ -1,3 +1,5 @@
+**Языки**: [English](PORTING.md) | [Русский](PORTING.ru.md)
+
 # Памятка по портированию
 
 Этот модуль предназначен для Redmi Note 12 Pro 4G (2209116AG / sweet), Android 13 SDK 33, HyperOS V816.0.34.0.THGMIXM. Используйте его как пример расследования, а не как универсальный Qualcomm LHDC-патч.
