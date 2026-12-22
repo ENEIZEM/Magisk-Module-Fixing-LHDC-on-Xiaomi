@@ -99,16 +99,16 @@ The live Developer-options menu was confirmed to show **400 kbit/s** on its seco
 
 The reverse mapping must be implemented as a paired change: index 3 → row 0; index 5 → row 1; index 6 → row 2; index 7 → row 3; index 9 → row 4. Unknown values should use the controller's default row; do not blindly treat every value above 4 as Auto.
 
-#### Required Settings-controller change (not implemented)
+#### Static Settings APK patch notes (not applied)
 
-1. In writeConfigurationValues(), keep findIndexOfValue() only to identify the selected row, validate that the position is in 0–4, then use an explicit five-entry row-to-quality-index mapping. Compose codecSpecific1 with the existing LHDC quality tag 0x8000 and the mapped index.
-2. In getCurrentA2dpSettingIndex(), validate the LHDC tag and use the inverse quality-index-to-row mapping. Do not clamp every index above 4 to row 4.
-3. Leave BluetoothA2dpConfigStore unchanged: its current pass-through behavior is correct.
-4. Do not modify the values array as a substitute for the Smali change. Do not change codecSpecific2, codecSpecific3, codecSpecific4, codec priority, audio offload properties, vendor libraries, or the encoder handle.
-5. Keep the 900-kbit/s claim unverified until the request, Bluetooth readback, and encoder runtime status all agree.
+This section records the paired DEX correction that would be needed only if a future static OEM Settings APK patch is considered. The system Settings APK has **not** been modified, re-signed or installed by this project.
 
-No Settings APK modification, re-signing, or installation has been performed. Changing DEX invalidates the APK's existing signature; signing with an unrelated key is not equivalent to the ROM's platform certificate and may fail package/shared-UID signature checks or affect privileged behavior. Do not replace the live system APK or add this change to the main Magisk module yet. Prefer a reversible runtime-hook proof of concept (for example, an LSPosed module scoped only to com.android.settings) if the required framework is already available and compatible; confirm exact method signatures and a recovery path before enabling it.
-The captured dumpsys package com.android.settings output confirms BLUETOOTH_CONNECT and BLUETOOTH_PRIVILEGED are granted to the system Settings package (granted=true). The shell_permissions.txt lookup failed because findstr could not open that file; this provides no evidence about shell permissions. A separate pm check-permission command is not available in this Android 13 shell. These findings do not establish that a normal third-party app or shell can call the privileged API.
+1. In `writeConfigurationValues()`, keep `findIndexOfValue()` only to identify the selected row, validate that the position is in 0–4, then use the explicit row-to-quality-index table [3,5,6,7,9].
+2. In `getCurrentA2dpSettingIndex()`, validate the LHDC tag and use the inverse quality-index-to-row mapping. Do not clamp every value above 4 to the final Auto row.
+3. Leave `BluetoothA2dpConfigStore` unchanged: its pass-through behavior is correct.
+4. Do not modify the values array as a substitute for the DEX logic. Do not change codecSpecific2/3/4, codec priority, offload properties, vendor libraries or encoder handles.
+
+The reversible LSPosed module now implements and runtime-verifies the **forward** mapping. Its reverse/current-row reader hook is not found on the actual Settings controller, so reverse UI readback remains pending. Keep the system Settings APK untouched; do not merge the add-on into the base Magisk package or claim 900 kbit/s until the active codec callback, Bluetooth dump and encoder runtime status all agree.
 
 ### Review of existing public projects and LSPosed approach
 
