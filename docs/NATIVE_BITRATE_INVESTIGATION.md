@@ -10,7 +10,7 @@ The Settings-to-codec forward mapping is fixed by the separate LSPosed module. A
 
 ## Settings APK analysis
 
-Settings.apk is /system_ext/priv-app/Settings/Settings.apk (SHA-256 74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1). In MT Manager, classes2.dex was examined using DEX Editor++. Classes:
+Settings.apk is /system_ext/priv-app/Settings/Settings.apk (SHA-256 74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1). In MT Manager, classes2.dex was examined using DEX Editor+. Classes:
 - BluetoothLHDCAudioQualityPreferenceController
 - BluetoothA2dpConfigStore
 
@@ -23,7 +23,7 @@ The forward mapping is [3,5,6,7,9] for menu rows 0–4:
 - 900 → 0x8007
 - Auto → 0x8009
 
-resources.arsc was examined in MT Manager using the standard Arsc Editor (not Arsc Editor+). IDs: 0x7f030065 values, 0x7f030064 titles, 0x7f030063 summaries. The Smali builds visible labels separately; the second visible row is created with string argument 0x190 (400). Editing only the values array would not fix the position-vs-quality-index bug. Settings.apk was not edited, resigned or installed.
+resources.arsc was examined in MT Manager using the standard ARSC Editor (not ARSC Editor+). IDs: 0x7f030065 values, 0x7f030064 titles, 0x7f030063 summaries. The Smali builds visible labels separately; the second visible row is created with string argument 0x190 (400). Editing only the values array would not fix the position-vs-quality-index bug. Settings.apk was not edited, resigned or installed.
 
 ## Bluetooth library map
 
