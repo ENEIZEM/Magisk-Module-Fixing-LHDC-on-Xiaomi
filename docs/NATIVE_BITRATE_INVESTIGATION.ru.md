@@ -34,12 +34,12 @@
 
 ### 3.1. DEX и Smali
 
-В MT Manager APK был открыт через **DEX Editor**, затем изучены Smali-классы:
+В MT Manager APK был открыт через **DEX Editor+**, затем в `classes2.dex` изучены Smali-классы из переданных для анализа файлов:
 
 - **BluetoothLHDCAudioQualityPreferenceController**;
 - **BluetoothA2dpConfigStore**.
 
-В первом классе displayPreference() программно создаёт пять пунктов меню. В видимом варианте прошивки используются подписи качества 256, 400, 500/560, 900 кбит/с и Best effort / Auto. При этом writeConfigurationValues() вызывает findIndexOfValue(), получает **позицию строки** (0–4) и добавляет тег 0x8000. Числовое содержимое соответствующего entryValue не становится индексом качества автоматически.
+В `BluetoothLHDCAudioQualityPreferenceController` метод `displayPreference(PreferenceScreen)` программно формирует пять видимых пунктов из отдельных `R$string` ресурсов. Для форматирования передаются значения `0x100` (256), `0x190` (400), `0x1f4` и `0x230` (500/560), `0x384` (900), а пятый пункт — Best effort / Auto. Метод `writeConfigurationValues(Object)` получает выбранное значение, вызывает `findIndexOfValue()`, использует **позицию строки** (0–4) и добавляет `0x8000`. Числовое содержимое `entryValues` не становится индексом качества автоматически.
 
 Фактическое штатное преобразование:
 
@@ -55,13 +55,13 @@
 
 ### 3.2. ConfigStore
 
-В BluetoothA2dpConfigStore метод setLhdcSpecificValue(int) записывает переданное число в поле без изменения. createCodecConfig() затем передаёт это же число в BluetoothCodecConfig.Builder.setCodecSpecific1().
+В `BluetoothA2dpConfigStore` метод `setLhdcSpecificValue(int)` просто преобразует `int` в `long` и сохраняет его в `mLhdcSpecificValue`. Затем `createCodecConfig()` для LHDC codec types копирует это поле в `mCodecSpecific1Value` и передаёт его в `BluetoothCodecConfig.Builder.setCodecSpecific1()`. В этом участке отсутствует исправление позиции строки в vendor quality index.
 
 Вывод: ConfigStore — транспорт/хранилище значения. Он не выполняет ошибочное преобразование и не является правильным местом для исправления.
 
 ### 3.3. resources.arsc
 
-Таблица ресурсов открывалась в MT Manager обычным **ARSC Editor** над resources.arsc. Использовался именно обычный ARSC Editor, не ARSC Editor+: последняя попытка открыть этот файл в ARSC Editor+ завершалась сообщением “No a dex or arsc project”.
+Таблица ресурсов `resources.arsc` открывалась в MT Manager через обычный **Arsc Editor** (не Arsc Editor+). Arsc Editor+ для этого файла выдавал сообщение “No a dex or arsc project”.
 
 Найденные массивы:
 
@@ -69,7 +69,7 @@
 |---|---|---|
 | 0x7f030065 | bluetooth_a2dp_codec_lhdc_playback_quality_values | 32768, 32769, 32770, 32771, 32772 (0x8000–0x8004) |
 | 0x7f030064 | bluetooth_a2dp_codec_lhdc_playback_quality_titles | ресурсный список названий: 256, 320, 500/560, 900 кбит/с, Best effort |
-| 0x7f030063 | bluetooth_a2dp_codec_lhdc_playback_quality_summaries | пояснения о latency, connection quality, balanced/audio quality и Auto |
+| 0x7f030063 | bluetooth_a2dp_codec_lhdc_playback_quality_summaries | latency-optimized; connection quality; balanced; audio quality; Best effort / Auto |
 
 Есть важная особенность: фактический контроллер Smali создаёт display labels через отдельные вызовы R$string. Поэтому ресурсный массив titles нельзя автоматически считать текстом, который виден в меню. В просмотренном Smali второй пункт создаётся с аргументом 0x190 (400). Для маппинга используется фактический порядок пяти строк, а не попытка отредактировать resources.arsc.
 
@@ -79,7 +79,7 @@
 
 LSPosed-модуль преобразует значение при записи в ConfigStore и наблюдает Java-side цепочку. Проверенная прямая таблица — **[3, 5, 6, 7, 9]**; обратная таблица задумана как **3→0, 5→1, 6→2, 7→3, 9→4** (4 принят как совместимый старый вариант для второй строки).
 
-Runtime-ограничение: хук чтения текущей строки в иерархии фактического контроллера не найден. Поэтому обратное отображение readback в UI пока не подтверждено. Также не следует пытаться хукать abstract writeConfigurationValues(int): runtime сообщает, что abstract methods нельзя перехватить; конкретный override BluetoothQualityDialogPreferenceController.writeConfigurationValues(int) найден и работает.
+Runtime-ограничение: хук чтения текущей строки в иерархии фактического контроллера не найден. Поэтому обратное отображение readback в UI пока не подтверждено. Статически приложенный Smali-класс `BluetoothLHDCAudioQualityPreferenceController` содержит `writeConfigurationValues(Object)`. Отдельно runtime LSPosed log для текущей прошивки фиксирует конкретный override `BluetoothQualityDialogPreferenceController.writeConfigurationValues(int)`; попытка перехвата abstract base method завершается ожидаемой ошибкой, так как abstract methods hook'ать нельзя. Не смешивать эти статические и runtime имена/сигнатуры.
 
 ## 4. Bluetooth-библиотеки: роли и расположение
 
@@ -132,7 +132,7 @@ Runtime-ограничение: хук чтения текущей строки 
 | lhdcv5BT_init_encoder | 0x3cf0 | Инициализировать encoder |
 | lhdcv5BT_encode | 0x3f34 | Кодировать PCM |
 
-**Критически важно:** эти VA получены из файла в lhdc-analysis, а не подтверждены для байт-в-байт идентичной копии на устройстве. ELF VA не равен файловому offset и не равен абсолютному адресу процесса. Не использовать эти адреса для patch/hook, пока не извлечён runtime-файл, не совпал SHA-256 и не проверена загрузочная база ELF.
+**Проверка бинарников обновлена:** SHA-256, вычисленные непосредственно по четырём ELF-файлам в `lhdc-analysis/`, совпали с хэшами соответствующих библиотек из `lhdc-v5-diag/device.txt`. Для V5 encoder это `e363775536dbc8835e119dd64d3307fc88864ae4b84314169f774ce21817f1ab`, для V5 core — `63de1d0f3a1ed2dd74c70ba499871d1f6ec6514af4b875b0ef6e9d6cfcd72606`; совпадение также подтверждено для legacy пары. Поэтому исследовательские ELF-образцы в текущем репозитории совпадают с device SHA-256. При этом ELF VA всё равно не равен файловому offset и не равен абсолютному адресу процесса: перед native hook/patch нужно учитывать ELF load bias, ASLR и runtime mapping.
 
 ## 5. Runtime paths и точные device hashes
 
@@ -165,7 +165,7 @@ Runtime-ограничение: хук чтения текущей строки 
 | /system_ext/lib64/libbluetooth_qti.so | 6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14 |
 | /system/lib64/libbluetooth_qti_jni.so | e8e2f844945c30be820b07e3a351164d8d42cdf160045d857d48a79c43c15340 |
 
-Хэш QTI совпадает с известным результатом whitelist-патча. Хэши четырёх библиотек в lhdc-analysis **не следует считать совпадающими с оригиналами устройства**. Для V5 encoder sample liblhdcv5BT_enc.so Git blob ID в репозитории — b98a0b4c6fe98d60d1e871032df243724cde24a7; device SHA-256 отличается. То же относится к core V5 sample. Сначала получить точные device binaries и сверить их SHA-256, только затем сопоставлять экспортированные символы, VA и инструкции.
+Хэш QTI совпадает с известным результатом whitelist-патча. SHA-256 четырёх ELF в `lhdc-analysis/` был независимо пересчитан по содержимому репозитория и совпал с device SHA-256 из `device.txt`; следовательно, эти текущие файлы byte-identical к библиотекам, указанным в диагностическом снимке. Git blob ID (например, `b98a0b4c6fe98d60d1e871032df243724cde24a7`) не является SHA-256 файла. Перед использованием VA для native hook/patch всё равно сверить SHA-256 конкретного извлечённого файла и определить runtime load bias.
 
 ## 6. Что показали runtime-логи о native bitrate
 
@@ -290,7 +290,7 @@ adb pull /data/local/tmp/liblhdcv5.so liblhdcv5_device.so
 
 ## 8. Приоритетный план native-исследования
 
-1. **Извлечь runtime-identical V5 binaries.** Получить /system/lib64/liblhdcv5BT_enc.so и /system/lib64/liblhdcv5.so, записать SHA-256, сравнить с samples из lhdc-analysis. На данный момент samples не совпадают с device hashes.
+1. **Зафиксировать уже подтверждённое совпадение бинарников.** Текущие `lhdc-analysis/liblhdcv5BT_enc.so`, `liblhdcv5.so`, `liblhdcBT_enc.so` и `liblhdc.so` имеют SHA-256, совпадающий с device hashes из `lhdc-v5-diag/device.txt`. При повторном извлечении на телефоне сверить SHA-256 ещё раз, а затем переходить к ABI/signature/load-bias проверке.
 2. **Проверить exports и enum mapping на device-identical encoder.** Найти точные exports lhdcv5BT_set_bitrate, lhdcv5BT_set_max_bitrate, lhdcv5BT_get_bitrate, lhdcv5BT_adjust_bitrate, адреса и возможные версии API. Отдельно выяснить, какие значения имеют LOW3, LOW4, HIGH в данной сборке.
 3. **Сопоставить вызовы с caller-side QTI.** Исследовать A2DP_VendorAdjustCodecLhdcV5 и A2dpLhdcToHalConfig: откуда они берут request 0x8007, какой max/target index формируют, какие условия могут понижать quality.
 4. **Зафиксировать encoder handle lifecycle.** Проследить init → set max/min/target → get bitrate → encode → adjust → stop/free. Не вызывать setter с guessed handle.
@@ -313,6 +313,8 @@ adb pull /data/local/tmp/liblhdcv5.so liblhdcv5_device.so
 - Основной проект Magisk/LSPosed: [Magisk-Module-Fixing-LHDC-on-Xiaomi](https://github.com/ENEIZEM/Magisk-Module-Fixing-LHDC-on-Xiaomi).
 - Репозиторий логов и исследовательских ELF: [lhdc](https://github.com/ENEIZEM/lhdc).
 - [Runtime LSPosed report](LSPOSED_RUNTIME_DIAGNOSTICS.ru.md).
+- [Карта Bluetooth-библиотек и exports](NATIVE_LIBRARY_MAP.ru.md).
+- [Выводы по логам с условиями сбора](LOG_FINDINGS.ru.md).
 - [Общие технические выводы](RESEARCH.ru.md).
 - Settings Smali, переданные для этого исследования: BluetoothLHDCAudioQualityPreferenceController.smali и BluetoothA2dpConfigStore.smali; они приложены отдельно к рабочему исследованию, не являются vendor binary и не заменяют полный Settings.apk.
 - Публичный ориентир Savitech/AOSP V5 encoder source изучался только как сравнительный reference; он не доказывает полное совпадение с proprietary Qualcomm build. При расхождении приоритет имеют точный runtime binary и logs этого устройства.
