@@ -112,6 +112,19 @@ adb pull /data/local/tmp/liblhdcv5BT_enc.so liblhdcv5BT_enc.so
 
 В `after900_logcat.txt` присутствует сообщение `LHDC not enabled in offload currently`, что согласуется с программным encoder-путём для этой проверки. Не делать вывод о LHDC offload только по общему полю `A2dpOffloadEnabled`.
 
+### Важное уточнение: max target и текущий target в новом capture
+
+В новом `lhdc-v5-diag/logcat.txt` видны два разных состояния encoder:
+
+| Время device log | QTI quality mode | `set_max_bitrate` | `set_bitrate` | Контекст |
+|---|---|---|---|---|
+| 22:04:16.732 | начальный `ABR` | `LHDCV5_QUALITY_HIGH` | `LHDCV5_QUALITY_LOW4` | Первичная настройка encoder после negotiation |
+| 22:05:07.928 | `HIGH (900 Kbps)` | `LHDCV5_QUALITY_HIGH` | `LHDCV5_QUALITY_LOW3` | QTI native quality configuration |
+| 22:06:12.296 | `HIGH (900 Kbps)` | `LHDCV5_QUALITY_HIGH` | `LHDCV5_QUALITY_LOW3` | Совпадает по времени с LSPosed-запросом 900, который дошёл как `0x8007` |
+| 22:09:00.438 | `HIGH (900 Kbps)` | `LHDCV5_QUALITY_HIGH` | `LHDCV5_QUALITY_LOW3` | Повторный запрос 900 в LSPosed-журнале |
+
+Это центральный диагностический факт: max cap `HIGH` не означает, что текущий target также установлен в `HIGH`. Для последующих конфигураций 900 QTI выбирает `HIGH (900 Kbps)` как quality/cap mode, но вызывает target setter с `LOW3`; active codec event после запроса всё ещё сообщает `codecSpecific1=0x8003`. Внутреннее числовое значение `LOW3` для этой версии firmware пока не установлено. Более ранний `LOW4` в строке 22:04:16 относится к первоначальному ABR-состоянию и не должен смешиваться с `LOW3` из последующих попыток 900.
+
 ## Что показывает новый снимок 23.12.2026
 
 ### 1. Динамическая загрузка encoder-библиотек
