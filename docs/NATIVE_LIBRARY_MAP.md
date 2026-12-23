@@ -30,9 +30,9 @@ This is a working investigation map, not a claim that every transition has been 
 
 Bluetooth Audio HIDL/AIDL interface libraries and the HCI HAL are separate: they provide audio-provider interfaces and controller transport, not LHDC V5 quality policy.
 
-## Five libraries examined in `lhdc-bins/`
+## Bluetooth HAL and interface libraries
 
-All five files are ELF64 AArch64. The analyzed copies are stored in the private research repository `ENEIZEM/lhdc/lhdc-bins/`.
+All five files are ELF64 AArch64. Their roles were mapped to runtime paths and symbols in the system libraries.
 
 | Repository file | Device path | Role | Effect on bitrate |
 |---|---|---|---|
@@ -67,13 +67,13 @@ Therefore, `libbluetooth_qti.so` is the central candidate for examining how Andr
 
 ### Whitelist patch and runtime evidence
 
-The active ARM64 path in the diagnostic snapshot is `/system_ext/lib64/libbluetooth_qti.so`. `lhdc-v5-diag/device.txt` records SHA-256:
+The active ARM64 path in the diagnostic snapshot is `/system_ext/lib64/libbluetooth_qti.so`. The diagnostic device metadata records SHA-256:
 
 `6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14`
 
 This is the patched ARM64 library hash expected by the primary Magisk whitelist fix. The diagnostic snapshot therefore records the patched library.
 
-However, `lhdc-v5-diag/logcat.txt` repeatedly reports around `22:04:16`:
+However, The diagnostic logcat repeatedly reports around `22:04:16`:
 
 `is_support_lhdc5: can not support lhdc 5.0`
 
@@ -81,7 +81,7 @@ The message alone does not establish that the exact predicate changed by the whi
 
 ## Actual LHDC encoder libraries found in `com.android.bluetooth`
 
-`lhdc-v5-diag/maps.log` contains two `/proc/<PID>/maps` snapshots for `com.android.bluetooth`:
+The process-map capture contains two `/proc/<PID>/maps` snapshots for `com.android.bluetooth`:
 
 - `22:04:09`, PID `25659`: `libbluetooth_qti.so`, JNI and Bluetooth Audio interface libraries are mapped; the four separate LHDC libraries are not yet visible.
 - `22:04:11`, the same PID: all four files below are mapped.
@@ -95,7 +95,7 @@ This confirms dynamic loading of the LHDC libraries during the Bluetooth session
 | `liblhdcBT_enc.so` | `/system/lib64/liblhdcBT_enc.so` | 23,264 B | `228e9f7393d528917dcdc2d49f7a4ec39571ad53ff486dcfdee78c3b33520692` | Bluetooth encoder API for earlier LHDC; depends on `liblhdc.so`. This is not the V5 API. |
 | `liblhdc.so` | `/system/lib64/liblhdc.so` | 4,001,592 B | `3cdc73f296a56864e245dfca8385d2d4f9a21793d05336c754779802b984573a` | Main backend for earlier LHDC; dependency of legacy `liblhdcBT_enc.so`. This is distinct from the V5 backend `liblhdcv5.so`. |
 
-All four files in `lhdc-analysis/` were verified as ELF64 AArch64. SHA-256 values computed from the repository binaries match the hashes in `lhdc-v5-diag/device.txt`.
+All four encoder libraries were verified as ELF64 AArch64. Their SHA-256 values match the corresponding runtime-file hashes recorded in the diagnostic device metadata.
 
 ### Exported functions in `liblhdcv5BT_enc.so`
 
@@ -156,5 +156,4 @@ The exported functions and string references identify relevant interfaces, but d
 - [Log findings](LOG_FINDINGS.md)
 - [Settings/Smali/ARSC mapping report](RESEARCH.md)
 - [LSPosed runtime diagnostics](LSPOSED_RUNTIME_DIAGNOSTICS.md)
-- Research binaries and diagnostic captures: [ENEIZEM/lhdc](https://github.com/ENEIZEM/lhdc)
 - Main Magisk and LSPosed sources: [Magisk-Module-Fixing-LHDC-on-Xiaomi](https://github.com/ENEIZEM/Magisk-Module-Fixing-LHDC-on-Xiaomi)
