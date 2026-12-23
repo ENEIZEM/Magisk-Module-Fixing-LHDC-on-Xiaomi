@@ -31,7 +31,7 @@ audio or boot problems. The user is responsible for backups and recovery access.
 5. Third-party components and vendor binaries
 This license applies only to original files authored for this project, including
 scripts, documentation and build tools. It does NOT relicense, transfer or grant
-rights to Qualcomm, Xiaomi, Google, Savitech, OPPO or other third-party code,
+rights to Qualcomm, Xiaomi, Google, Savitech or other third-party code,
 firmware, libraries, trademarks or proprietary binaries. Those remain subject to
 their respective owners' terms. Vendor libraries are intentionally excluded from
 the public source repository; a user must obtain them from their own device.
