@@ -114,7 +114,7 @@ adb pull /data/local/tmp/liblhdcv5BT_enc.so liblhdcv5BT_enc.so
 
 ### Maximum target и текущая цель encoder
 
-В новом `lhdc-v5-diag/logcat.txt` видны два разных состояния encoder:
+В пассивном диагностическом logcat видны два разных состояния encoder:
 
 | Время device log | QTI quality mode | `set_max_bitrate` | `set_bitrate` | Контекст |
 |---|---|---|---|---|
