@@ -34,3 +34,13 @@ Install LLVM's llvm-objdump or an AArch64-capable objdump. An ELF virtual addres
 ## Reproducibility and safety
 
 Both scripts use only Python's standard library. Test syntax with python -m py_compile tools/inspect_bt_dump.py tools/inspect_elf.py. Do not commit proprietary Qualcomm/Xiaomi/Savitech shared libraries or unredacted Bluetooth dumps. Keep raw captures locally and publish only sanitized derived facts.
+
+## extract_elf_tables.py
+
+Extracts uint32 arrays belonging to matching symbols without executing or modifying the ELF:
+
+~~~sh
+python tools/extract_elf_tables.py liblhdcv5.so --symbol g_bitrate_table_48k --json
+~~~
+
+By default it looks for symbols named g_bitrate_table and g_bitrate_table_* in .symtab/.dynsym. It reports the ELF VA, file offset, byte size, uint32 values and input SHA-256. A match is accepted only when the entire symbol range is backed by bytes in its defining file section.

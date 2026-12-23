@@ -179,3 +179,24 @@ LSPosed runtime records показывают:
 **Все перечисленные offsets — предварительные результаты ручного статического disassembly конкретного ELF, а не подтверждённые ABI/source declarations и не runtime hook results.** Они зависят от точного QTI build, не должны применяться как patch offsets и требуют повторной проверки по SHA-256, function boundaries, data-flow и runtime call arguments. ELF VA, file offset и runtime address — разные величины; runtime address также зависит от load bias/ASLR.
 
 Для воспроизведения section/symbol/string/relocation анализа используется [tools/inspect_elf.py](../tools/inspect_elf.py); инструкции AArch64 исследуются внешним llvm-objdump. Эти инструменты не изменяют бинарники.
+
+## Таблица bitrate в backend ELF (48 kHz)
+
+В точном backend ELF /system/lib64/liblhdcv5.so (device SHA-256 63de1d0f3a1ed2dd74c70ba499871d1f6ec6514af4b875b0ef6e9d6cfcd72606) статически извлечён символ g_bitrate_table_48k. Его uint32 значения по zero-based index:
+
+| Index | Табличное значение |
+|---:|---:|
+| 0 | 64 |
+| 1 | 128 |
+| 2 | 192 |
+| 3 | 256 |
+| 4 | 320 |
+| 5 | 400 |
+| 6 | 500 |
+| 7 | 900 |
+| 8 | 1000 |
+| 9 | 2000 |
+
+Это внутренняя lookup table backend для 48 kHz, а не самостоятельное измерение потока. Значения 256 и 320 согласуются с отдельными runtime dumps LOW_256 / LOW_320. Таблица не доказывает, что все quality enums во всех encoder builds используют те же индексы.
+
+Извлечение массива теперь можно воспроизвести инструментом [tools/extract_elf_tables.py](../tools/extract_elf_tables.py). Проверяйте SHA-256 входного ELF: не переносите таблицу на другую версию библиотеки.

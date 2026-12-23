@@ -177,3 +177,24 @@ The inspected encoder-configuration sequence appears to pass the target during i
 **All offsets above are provisional results of manual static disassembly of one exact ELF, not confirmed ABI/source declarations or runtime hook results.** They depend on the exact QTI build, must not be used as patch offsets, and require re-validation against SHA-256, function boundaries, data flow and runtime call arguments. ELF VA, file offset and runtime address are distinct; runtime addresses also depend on load bias/ASLR.
 
 Use [tools/inspect_elf.py](../tools/inspect_elf.py) to reproduce section/symbol/string/relocation inspection; use external llvm-objdump for AArch64 instructions. These tools do not modify binaries.
+
+## Backend bitrate lookup table (48 kHz)
+
+The exact backend ELF /system/lib64/liblhdcv5.so (device SHA-256 63de1d0f3a1ed2dd74c70ba499871d1f6ec6514af4b875b0ef6e9d6cfcd72606) contains the statically extracted symbol g_bitrate_table_48k. Its uint32 values by zero-based index are:
+
+| Index | Table value |
+|---:|---:|
+| 0 | 64 |
+| 1 | 128 |
+| 2 | 192 |
+| 3 | 256 |
+| 4 | 320 |
+| 5 | 400 |
+| 6 | 500 |
+| 7 | 900 |
+| 8 | 1000 |
+| 9 | 2000 |
+
+This is an internal 48-kHz backend lookup table, not a standalone stream measurement. The 256 and 320 values agree with separate runtime dumps reporting LOW_256 / LOW_320. The table does not prove that every quality enum in every encoder build uses identical indices.
+
+The array can now be re-extracted with [tools/extract_elf_tables.py](../tools/extract_elf_tables.py). Verify the input ELF SHA-256; do not carry the table over to a different library version.

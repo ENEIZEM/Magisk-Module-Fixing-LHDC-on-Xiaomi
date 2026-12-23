@@ -325,3 +325,7 @@ adb pull /data/local/tmp/liblhdcv5.so liblhdcv5_device.so
 Пользовательские SHA-256 трёх runtime-библиотек и PID записаны в [LOG_FINDINGS](LOG_FINDINGS.ru.md). Ошибка чтения maps объясняется пустой переменной PID в Windows CMD → su -c command; см. исправленный двухшаговый пример в отчёте логов.
 
 Повторяемый read-only анализ выполняется через [tools/inspect_bt_dump.py](../tools/inspect_bt_dump.py); ELF metadata/disassembly — через [tools/inspect_elf.py](../tools/inspect_elf.py) и llvm-objdump. Исходный Bluetooth dump и proprietary binaries в репозиторий не добавлялись.
+
+### Дополнение: backend lookup table 48 kHz
+
+Статически извлечённый g_bitrate_table_48k в backend liblhdcv5.so содержит индекс 3 → 256 и индекс 4 → 320 (единицы таблицы — kbit/s). Это согласуется с живыми dumpsys captures LOW_256 / 256 kbit/s и LOW_320 / 320 kbit/s. Таблица является build-specific справочным массивом, не заменяет runtime readback и не доказывает идентичное поведение при другой частоте дискретизации. Повторное извлечение: [tools/extract_elf_tables.py](../tools/extract_elf_tables.py).

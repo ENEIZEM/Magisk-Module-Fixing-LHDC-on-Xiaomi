@@ -83,3 +83,7 @@ The new dump separately reports TxQueue flushed/dropped/dropouts = 0/0/0, underf
 The user's SHA-256 values for three runtime libraries and the PID are recorded in [LOG_FINDINGS](LOG_FINDINGS.md). The maps failure is explained by an empty PID variable in the Windows CMD → su -c command; see the corrected two-step example in the log report.
 
 Reproducible read-only analysis uses [tools/inspect_bt_dump.py](../tools/inspect_bt_dump.py); ELF metadata/disassembly uses [tools/inspect_elf.py](../tools/inspect_elf.py) and llvm-objdump. The raw Bluetooth dump and proprietary ELF binaries were not added to the repository.
+
+### Addendum: 48-kHz backend lookup table
+
+The statically extracted g_bitrate_table_48k in backend liblhdcv5.so contains index 3 → 256 and index 4 → 320 (table units are kbit/s). This agrees with live dumpsys captures reporting LOW_256 / 256 kbit/s and LOW_320 / 320 kbit/s. The table is a build-specific reference array; it does not replace runtime readback and does not establish identical behavior at another sample rate. Re-extract it with [tools/extract_elf_tables.py](../tools/extract_elf_tables.py).
