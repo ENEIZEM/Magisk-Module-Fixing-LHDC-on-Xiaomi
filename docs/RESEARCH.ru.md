@@ -69,7 +69,7 @@ Qualcomm QTI Bluetooth-библиотека отклоняла имя проду
 
 ### Реализация в OEM Settings
 
-Переданный системный APK `/system_ext/priv-app/Settings/Settings.apk` имеет SHA-256 `74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1`. В MT Manager файл APK был открыт через **DEX Editor**, в `classes2.dex` изучены Smali-классы `BluetoothLHDCAudioQualityPreferenceController` и `BluetoothA2dpConfigStore` (два соответствующих Smali-файла).
+Переданный системный APK `/system_ext/priv-app/Settings/Settings.apk` имеет SHA-256 `74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1`. В MT Manager файл APK был открыт через **DEX Editor+**, в `classes2.dex` изучены Smali-классы `BluetoothLHDCAudioQualityPreferenceController` и `BluetoothA2dpConfigStore` (два соответствующих Smali-файла).
 
 Декомпилированный контроллер подтверждает источник несоответствия при выборе 900 кбит/с:
 
@@ -80,7 +80,7 @@ Qualcomm QTI Bluetooth-библиотека отклоняла имя проду
 
 #### Результаты чтения resources.arsc
 
-Файл resources.arsc был успешно прочитан стандартным Arsc Editor в MT Manager. Arsc Editor+ при открытии этой таблицы ресурсов выдал “No a dex or arsc project”; для просмотра ресурсов APK подходит обычный Arsc Editor.
+Файл resources.arsc был успешно прочитан стандартным **Arsc Editor** в MT Manager (не Arsc Editor+). Arsc Editor+ при открытии этой таблицы ресурсов выдал “No a dex or arsc project”; для просмотра ресурсов APK подходит обычный Arsc Editor.
 
 | ID ресурса | Ресурс | Извлечённые значения |
 |---|---|---|
@@ -174,6 +174,6 @@ findstr /I "DevSettingsDashboard BluetoothA2dp setCodecConfigPreference A2dpServ
 
 В пассивном диагностическом capture из ENEIZEM/lhdc/lhdc-v5-diag подтверждено, что peer объявляет максимум 1000 Kbps и минимум 64 Kbps. При запросе 900 кбит/с QTI пишет final quality HIGH (900 Kbps), вызывает encoder max setter с LHDCV5_QUALITY_HIGH, но target setter — с LHDCV5_QUALITY_LOW3. Следующее active codec событие всё ещё содержит codecSpecific1=0x8003. Следовательно, выбранный maximum cap и текущий encoder target — разные параметры; числовое значение LOW3 для этой версии ещё не установлено.
 
-В runtime maps процесса com.android.bluetooth присутствуют /system/lib64/liblhdcv5BT_enc.so и /system/lib64/liblhdcv5.so. Сами библиотеки в lhdc-analysis — исследовательские образцы, их SHA-256 отличается от оригиналов, зафиксированных в device.txt. Перед native patch/hook необходимо извлечь точные device binaries и сверить SHA-256.
+В runtime maps процесса com.android.bluetooth присутствуют /system/lib64/liblhdcv5BT_enc.so и /system/lib64/liblhdcv5.so. SHA-256 всех четырёх ELF-файлов из lhdc-analysis пересчитан по содержимому репозитория и совпал с соответствующими device hashes из lhdc-v5-diag/device.txt. Текущие исследовательские копии byte-identical к файлам, указанным в этом диагностическом capture. При этом ELF virtual address нельзя считать файловым offset или абсолютным адресом процесса: перед native hook/patch нужно учитывать load bias и ASLR.
 
-Подробная карта всех пяти файлов lhdc-bins и четырёх encoder-библиотек lhdc-analysis, Settings Smali/resources, происхождение логов, команды ADB/CMD и следующий план: [исследование native-битрейта](NATIVE_BITRATE_INVESTIGATION.ru.md).
+Подробности: [исследование native-битрейта](NATIVE_BITRATE_INVESTIGATION.ru.md), [карта Bluetooth-библиотек](NATIVE_LIBRARY_MAP.ru.md) и [выводы по логам](LOG_FINDINGS.ru.md).
