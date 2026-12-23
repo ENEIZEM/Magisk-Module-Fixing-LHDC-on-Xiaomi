@@ -6,7 +6,7 @@
 
 Research artifacts are stored in the private repository [ENEIZEM/lhdc](https://github.com/ENEIZEM/lhdc).
 
-### Passive diagnostic snapshot from 2026-12-23
+### Passive diagnostic capture
 
 The `lhdc-v5-diag/` directory contains a passive diagnostic capture produced by the diagnostic Magisk module:
 
@@ -15,7 +15,7 @@ The `lhdc-v5-diag/` directory contains a passive diagnostic capture produced by 
 | `device.txt` | Device configuration, capture start time and SHA-256 hashes of system libraries |
 | `maps.log` | Timed `/proc/<PID>/maps` snapshots for `com.android.bluetooth` |
 | `logcat.txt` | Android logcat recorded during the Bluetooth session |
-| `modules_2026-12-23T21_59_43.29838.log` | LSPosed Framework / hook logs; this is not the output of `magisk --list modules` |
+| `modules_2026-12-23T21_59_43.29838.log` | LSPosed Framework and diagnostic hook records |
 | `status.txt` | Capture stop time |
 | `logcat.pid`, `monitor.pid`, `STOP` | Diagnostic collector service files |
 
@@ -112,7 +112,7 @@ The peer-reported 1000-Kbps maximum means that the peer capability advertised in
 
 `after900_logcat.txt` contains `LHDC not enabled in offload currently`, consistent with the software encoder path in that check. Do not infer LHDC offload from the generic `A2dpOffloadEnabled` field alone.
 
-### Important distinction: max target vs current target in the new capture
+### Maximum target vs current encoder target
 
 The new `lhdc-v5-diag/logcat.txt` shows two separate encoder states:
 
@@ -125,9 +125,9 @@ The new `lhdc-v5-diag/logcat.txt` shows two separate encoder states:
 
 This is the key diagnostic fact: a `HIGH` maximum cap does not mean the current target was also set to `HIGH`. For the later 900 configurations, QTI selects `HIGH (900 Kbps)` as the quality/cap mode but calls the target setter with `LOW3`; the active codec event after the request still reports `codecSpecific1=0x8003`. The fixed numeric bitrate represented by `LOW3` in this firmware has not yet been established. The earlier `LOW4` at 22:04:16 belongs to the initial ABR state and must not be conflated with `LOW3` in the later 900 attempts.
 
-## What the new 2026-12-23 snapshot shows
+## Contents of the passive diagnostic capture
 
-### 1. Dynamic loading of encoder libraries
+### Dynamic loading of encoder libraries
 
 In `maps.log`:
 
@@ -136,7 +136,7 @@ In `maps.log`:
 
 Conclusion: these libraries are dynamically loaded during the Bluetooth codec session/initialization. When checking `/proc/<PID>/maps`, search after the Bluetooth session starts, not only immediately after the process starts.
 
-### 2. Peer max/min and quality mode
+### Peer max/min and quality mode
 
 Around `22:04:16`, `logcat.txt` contains:
 
@@ -147,7 +147,7 @@ Around `22:04:16`, `logcat.txt` contains:
 
 This indicates a peer-advertised upper limit of 1 Mbit/s and adaptive quality mode in this negotiation section. The peer-reported 1-Mbit/s cap does not, by itself, explain the return to `0x8003`.
 
-### 3. Conflicting support/whitelist message
+### Support/whitelist message
 
 The same `logcat.txt` repeatedly reports around `22:04:16`:
 
@@ -155,7 +155,7 @@ The same `logcat.txt` repeatedly reports around `22:04:16`:
 
 At the same time, `device.txt` records the ARM64 QTI library SHA-256 as `6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14`, matching the patched binary. Treat this as a separate discrepancy: locate the function that emits the message and determine whether it is the same predicate changed by the whitelist patch. Do not conclude that the known patch failed to load, and do not assume the message must be related to bitrate selection.
 
-### 4. Repeated LSPosed mapping runtime test
+### Repeated LSPosed mapping runtime test
 
 `modules_2026-12-23T21_59_43.29838.log` contains:
 
@@ -186,13 +186,8 @@ Not proven:
 - that the problem is in the HCI HAL or HIDL wrappers;
 - that changing only the maximum bitrate is sufficient.
 
-## Next data with the highest value
+## Information not present in the captures
 
-Correlate one 900-kbit/s selection with native setter calls:
-
-1. Observe `lhdcv5BT_set_bitrate`, `lhdcv5BT_set_max_bitrate`, `lhdcv5BT_set_min_bitrate`, `lhdcv5BT_adjust_bitrate` and `lhdcv5BT_get_bitrate`.
-2. Record parameters, valid handle, return value and timestamps.
-3. Correlate them with `A2DP_VendorAdjustCodecLhdcV5`, `A2dpLhdcToHalConfig` and incoming `codecSpecific1`.
-4. Compare 256 and 900 using the same connection/playback sequence.
+The current captures do not record, at the same instant, the native setter arguments and return values, the valid encoder handle, and the result of `lhdcv5BT_get_bitrate` when the active codec event reports `0x8003`. The native call graph from `A2dpNativeInterface` through `A2DP_VendorAdjustCodecLhdcV5` to the encoder API is also not fully established. The exact branch that selects `LOW3` therefore remains unknown.
 
 See the [native library map](NATIVE_LIBRARY_MAP.md).
