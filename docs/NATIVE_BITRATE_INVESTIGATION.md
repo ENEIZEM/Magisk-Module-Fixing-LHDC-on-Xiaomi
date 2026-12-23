@@ -1,6 +1,6 @@
 # Native LHDC V5 bitrate investigation
 
-Updated: 2026-12-23. This is the English summary of the [detailed Russian report](NATIVE_BITRATE_INVESTIGATION.ru.md).
+This is the English summary of the [detailed Russian report](NATIVE_BITRATE_INVESTIGATION.ru.md).
 
 ## Verified platform and current result
 
@@ -36,14 +36,14 @@ Key paths in the live com.android.bluetooth maps:
 - /system_ext/lib64/com.qualcomm.qti.bluetooth_audio@1.0.so — legacy QTI interface wrappers.
 - /system/lib64/liblhdcv5BT_enc.so — Bluetooth-facing LHDC V5 encoder API.
 - /system/lib64/liblhdcv5.so — Savitech LHDC V5 encoder implementation.
-- /system/lib64/liblhdcBT_enc.so and /system/lib64/liblhdc.so — legacy LHDC libraries, lower priority for this V5 issue.
+- /system/lib64/liblhdcBT_enc.so and /system/lib64/liblhdc.so — legacy LHDC libraries, distinct from the V5 encoder path.
 - /vendor/lib64/hw/android.hardware.bluetooth@1.0-impl-qti.so — QTI HCI UART HAL; controller transport/firmware, not bitrate logic.
 
 The five wrappers in lhdc-bins and the four encoder libraries in lhdc-analysis were inspected as ELF files. The V5 BT encoder sample exports lhdcv5BT_set_bitrate, lhdcv5BT_set_max_bitrate, lhdcv5BT_set_min_bitrate, lhdcv5BT_get_bitrate and lhdcv5BT_adjust_bitrate. The sample ELF virtual addresses are not file offsets or live addresses.
 
 SHA-256 was recomputed from all four ELF binaries in lhdc-analysis and matches the corresponding device hashes recorded in lhdc-v5-diag/device.txt, including both V5 files. The current repository samples are therefore byte-identical to the files referenced by that diagnostic capture. Still distinguish ELF virtual addresses from file offsets and runtime addresses; verify the exact file hash and ELF load bias before native hooking or patching.
 
-## Key native log observation — 2026-12-23
+## Native encoder log observation
 
 The passive diagnostic capture in ENEIZEM/lhdc/lhdc-v5-diag shows:
 - Peer maximum bitrate: 1000 Kbps; peer minimum: 64 Kbps.
@@ -56,13 +56,12 @@ This separates maximum allowed bitrate from current target bitrate. The exact Kb
 
 Older test files show separate active outcomes: after900_bluetooth.txt reports LOW_256 / 256000, while negotiate900_bluetooth.txt and 900reboot_bluetooth.txt report LOW_320 / 320000. These are separate captures and must not be conflated.
 
-## Next steps
+## Open native questions
 
-1. Extract /system/lib64/liblhdcv5BT_enc.so and /system/lib64/liblhdcv5.so from the device and record SHA-256.
-2. Confirm exported symbols, enum values and ELF load bias on the exact device binaries.
-3. Trace A2DP_VendorAdjustCodecLhdcV5 and A2dpLhdcToHalConfig in libbluetooth_qti.so to find why max=HIGH but target=LOW3.
-4. Trace encoder handle creation, set max/min/target, get bitrate, encode, adjust and free lifecycle.
-5. Compare Settings request, Java/JNI arguments, native setters, active callback, encoder rate and HCI packet cadence for each quality option.
-6. Only after establishing the call path choose native interception or a systemless binary patch. Ordinary Java LSPosed hooks do not directly hook C exports.
+The available evidence does not yet establish:
+- how the incoming `codecSpecific1` and QTI quality mode are translated into `lhdcv5BT_set_bitrate` arguments;
+- the numeric Kbps meanings of `LOW3` and `LOW4` for this exact encoder build;
+- which native stage or callback produces active `codecSpecific1=0x8003` after `0x8007` reaches the JNI boundary;
+- the relationship between target/max/min setters, ABR adjustment and `lhdcv5BT_get_bitrate` readback.
 
-Do not force Bluetooth offload properties: an earlier persist.bluetooth.a2dp_offload.disabled=true experiment broke routing and did not fix the bitrate. Do not patch Settings.apk, guess encoder handles, use sample ELF addresses against device files, or fake active codec callbacks.
+The exported V5 encoder functions and QTI string references identify the relevant native interfaces, but do not reveal the full call graph or runtime arguments. The detailed [native library map](NATIVE_LIBRARY_MAP.md) and [log analysis](LOG_FINDINGS.md) document the available evidence.
