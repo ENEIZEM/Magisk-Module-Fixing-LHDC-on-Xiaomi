@@ -9,7 +9,7 @@
 - Redmi Note 12 Pro 4G, модель `2209116AG`, codename `sweet`
 - Android 13 / SDK 33
 - HyperOS `V816.0.34.0.THGMIXM`
-- OPPO Enco X3s
+- наушники с поддержкой LHDC V5 и битрейта до 1 Мбит/с в этом кодеке
 - LSPosed v2.2.3; legacy Xposed API 82
 
 Перед установкой хуков модуль проверяет целевую сборку. В рекомендованный scope LSPosed входят оба пакета: `com.android.settings` и `com.android.bluetooth`.
