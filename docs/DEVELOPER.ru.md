@@ -13,7 +13,7 @@
 | Board platform | sm6150 |
 | Android / SDK | Android 13 / 33 |
 | Сборка ROM | V816.0.34.0.THGMIXM |
-| Наушники | OPPO Enco X3s |
+| Наушники | LHDC V5, поддержка до 1 Мбит/с |
 
 Нельзя переносить модуль простой заменой имени устройства. Для другой прошивки нужно заново изучить Bluetooth-библиотеки, XML аудиополитики, HAL, VINTF-регистрацию, SELinux-контексты и хэши сборки.
 
@@ -87,7 +87,7 @@ python tools/patch_whitelist.py --arm32 libbluetooth_qti32.so --arm64 libbluetoo
 
 ## Проверка runtime
 
-При подключённых Enco X3s и включённой музыке подтверждены:
+При подключённых наушники с поддержкой LHDC V5 и битрейта до 1 Мбит/с в этом кодеке и включённой музыке подтверждены:
 
 - `codecName:LHDC V5`, 48 кГц, 24 бит, stereo.
 - Ненулевой audio-policy handle у `bluetooth_qti`.
