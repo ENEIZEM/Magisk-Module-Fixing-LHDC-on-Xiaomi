@@ -341,3 +341,50 @@ adb pull /data/local/tmp/liblhdcv5.so liblhdcv5_device.so
 
 Не менять таблицу g_bitrate_table_48k только ради установки 900: она содержит валидные entries, включая индекс 3 → 256 и индекс 7 → 900. Сейчас неизвестно, на каком native этапе запрос 900 превращается в активный 0x8003; точное место патча ещё не доказано.
 
+
+## Runtime maps от 24.12.2026 и адреса encoder API
+
+Новый /proc/19024/maps подтверждает, что в одном процессе com.android.bluetooth одновременно отображены libbluetooth_qti.so, libbluetooth_qti_jni.so, liblhdcv5BT_enc.so и liblhdcv5.so.
+
+V5 encoder mapping начинается с 0x6fe1fe0000 (file offset 0); executable-сегмент начинается с 0x6fe1fe3000 (file offset 0x3000). При ELF load bias 0x6fe1fe0000 получаются текущие адреса PID 19024:
+
+| V5 API | ELF VA | Runtime address |
+|---|---:|---:|
+| get_bitrate | 0x320c | 0x6fe1fe320c |
+| set_bitrate | 0x32f4 | 0x6fe1fe32f4 |
+| set_max_bitrate | 0x349c | 0x6fe1fe349c |
+| set_min_bitrate | 0x35f8 | 0x6fe1fe35f8 |
+| adjust_bitrate | 0x36dc | 0x6fe1fe36dc |
+
+Адреса привязаны к PID/ASLR и изменятся после перезапуска Bluetooth. Новый Frida-инструмент разрешает экспорты по имени и не хардкодит эти адреса.
+
+QTI map начинается с 0x700461e000; executable segment начинается с 0x7004799000 с file offset 0x17b000. Ранее найденный QTI getter/report участок около ELF VA 0x493620–0x493760 соответствует ориентировочно 0x7004ab4620–0x7004ab4760. Это область чтения/отображения bitrate, не patch site.
+
+### Read-only runtime trace
+
+В tools/frida/lhdc_v5_trace.js добавлен Frida-скрипт для прямого перехвата экспортов V5 encoder. Он регистрирует handle, target/max/min index, status setter-функций, значение из выходного указателя get_bitrate, queue length adjust_bitrate и короткий стек вызывающих функций как module+offset.
+
+Публичный исходник Savitech LHDC V5 AOSP показывает ожидаемые формы API: set_bitrate(handle, bitrate_index), set_max_bitrate(handle, max_index), set_min_bitrate(handle, min_index), get_bitrate(handle, uint32_t *bitrate) и adjust_bitrate(handle, queue_len). Это upstream reference для формы интерфейса; конкретный proprietary runtime ELF остаётся главным источником истины. Прямой перехват entry point encoder-функции наблюдает вызовы и через dlopen/dlsym, даже если у QTI caller нет обычной PLT relocation на эти symbols.
+
+Запуск из Windows CMD; нужен совместимый Frida client и запущенный Frida server на телефоне:
+
+~~~bat
+frida -U -p 19024 -l tools/frida/lhdc_v5_trace.js > lhdc_native_trace.txt 2>&1
+~~~
+
+Подключить LHDC V5 и начать воспроизведение до attach. После успешного attach выбрать 900 один раз, продолжить воспроизведение несколько секунд и остановить Frida через Ctrl+C. Затем отдельно сохранить конечное состояние:
+
+~~~bat
+adb shell dumpsys bluetooth_manager > lhdc_after_native_trace.txt
+~~~
+
+PID обновлять, если Bluetooth service перезапускался. Скрипт не меняет arguments, return values, память или бинарные файлы. Ошибка attach либо отсутствие экспорта — ошибка instrumentation, а не доказательство отсутствия API.
+
+### Как трактовать результат
+
+1. Если set_bitrate получает index 3, а get_bitrate сразу после запроса 900 возвращает 256000, это подтверждает, что QTI передаёт encoder target 256. Следует искать узкий caller-side branch в libbluetooth_qti.so, который формирует target для запроса 0x8007.
+2. Если set_bitrate сначала получает index 7 / 900, но после adjust_bitrate или повторного setter get_bitrate возвращает 256000, проблема находится в последующем ABR/adjust path, а не в первоначальном преобразовании запроса.
+3. Если get_bitrate стабильно возвращает 900000, а Android active config остаётся 0x8003, encoder уже работает на 900, а stale/mismatched codec-status callback нужно исследовать отдельно. Encoder в таком сценарии патчить нельзя.
+
+Не подменять глобально все вызовы index 3 на 7: это затронет штатный выбор 256 кбит/с и потенциально Auto/ABR. Постоянный бинарный патч допустим только после определения QTI call site и условия, позволяющего ограничить исправление запросом 0x8007. Новый патч нужно объединить с уже работающим whitelist-патчем, добавить проверку исходного и итогового SHA-256 и сохранить systemless rollback. Текущие tools/patch_whitelist.py и magisk-module/customize.sh выполняют только whitelist-патч и пока не подготовлены к другому бинарному изменению.
+

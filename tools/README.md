@@ -70,3 +70,18 @@ python tools/inspect_lhdc_logcat.py lhdc_900_logcat.txt --json > lhdc_logcat_sum
 
 It counts native bitrate setter/getter strings, quality enum labels, offload-path messages, encoder feeding/encode messages, successful encoded packet outputs, and partial queued-sample tuples. Missing setter strings are explicitly reported as inconclusive: the tool cannot prove whether native functions were called. It is read-only and uses only the Python standard library.
 
+
+## Frida runtime trace (read-only)
+
+Run against the already-running Bluetooth process:
+
+~~~bat
+frida -U -p <PID> -l tools/frida/lhdc_v5_trace.js > lhdc_native_trace.txt 2>&1
+~~~
+
+The script attaches directly to exported LHDC V5 bitrate setter/getter and ABR adjustment functions in liblhdcv5BT_enc.so. This avoids depending on a QTI PLT entry when QTI obtains function pointers through dlopen/dlsym. It records the handle, bitrate indices, return status, getter output and caller stack (module + offset). It never changes arguments or return values.
+
+A compatible Frida client/server pair is required. Attach before selecting the mode being tested. Start LHDC playback, attach, select the 900-kbit/s row once, wait a few seconds, then detach. Save a separate dumpsys bluetooth_manager after the trace. Refresh PID after Bluetooth restarts.
+
+This is instrumentation, not a persistent patch. No hook output is not proof that a function was not called if the module/export failed to resolve. Do not globally rewrite all calls from index 3 to index 7; first distinguish a wrong initial target from a later ABR adjustment. See the native investigation report for the decision tree.
+

@@ -142,3 +142,4 @@ Read-only utilities are now available under tools:
 - tools/README.md documents commands, limitations and the distinction between ELF VA, file offset and runtime address.
 
 Syntax can be checked with python -m py_compile tools/inspect_bt_dump.py tools/inspect_elf.py tools/extract_elf_tables.py tools/inspect_lhdc_logcat.py. Reproduce the dumpsys findings against a local capture and use exact ELF files with verified SHA-256 for native analysis. Proprietary binaries and raw Bluetooth captures are not stored in the repository.
+- tools/frida/lhdc_v5_trace.js — read-only runtime trace of LHDC V5 encoder exports; records setter/getter/ABR arguments and caller offsets without changing calls.

@@ -142,3 +142,4 @@ Runtime-журнал сообщает, что обратный хук чтени
 - tools/README.md — команды, ограничения и различие ELF VA/file offset/runtime address.
 
 Синтаксис можно проверить через python -m py_compile tools/inspect_bt_dump.py tools/inspect_elf.py tools/extract_elf_tables.py tools/inspect_lhdc_logcat.py. Для воспроизведения выводов dumpsys используйте локальный capture, а для native analysis — точные ELF-файлы с проверенными SHA-256. Сами проприетарные бинарники и необработанные Bluetooth captures в репозитории не хранятся.
+- tools/frida/lhdc_v5_trace.js — read-only runtime trace экспортов LHDC V5 encoder; фиксирует setter/getter/ABR аргументы и caller offsets, не меняет вызовы.

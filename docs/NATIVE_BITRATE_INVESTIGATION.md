@@ -99,3 +99,50 @@ Separately, the previously attempted reverse/current-row reader hook in Bluetoot
 
 Do not modify g_bitrate_table_48k merely to force 900: it contains valid entries, including index 3 → 256 and index 7 → 900. The native stage that turns the 900 request into active 0x8003 remains unproven, so the exact patch site is not yet established.
 
+
+## Runtime maps from 2026-12-24 and encoder API addresses
+
+The new /proc/19024/maps output confirms that the same com.android.bluetooth process maps libbluetooth_qti.so, libbluetooth_qti_jni.so, liblhdcv5BT_enc.so, and liblhdcv5.so.
+
+The V5 encoder mapping begins at 0x6fe1fe0000 (file offset 0); its executable segment begins at 0x6fe1fe3000 (file offset 0x3000). With ELF load bias 0x6fe1fe0000, current PID 19024 resolves to:
+
+| V5 API | ELF VA | Runtime address |
+|---|---:|---:|
+| get_bitrate | 0x320c | 0x6fe1fe320c |
+| set_bitrate | 0x32f4 | 0x6fe1fe32f4 |
+| set_max_bitrate | 0x349c | 0x6fe1fe349c |
+| set_min_bitrate | 0x35f8 | 0x6fe1fe35f8 |
+| adjust_bitrate | 0x36dc | 0x6fe1fe36dc |
+
+These addresses are specific to the current PID/ASLR and change after Bluetooth restarts. The new Frida tool resolves exports by name instead of hard-coding addresses.
+
+The QTI mapping begins at 0x700461e000; its executable segment begins at 0x7004799000 with file offset 0x17b000. The previously identified QTI getter/report area around ELF VA 0x493620–0x493760 would correspond approximately to 0x7004ab4620–0x7004ab4760. This is a bitrate read/report area, not a confirmed patch site.
+
+### Read-only runtime trace
+
+A Frida script has been added at tools/frida/lhdc_v5_trace.js. It hooks V5 encoder exports directly and records the handle, target/max/min indices, setter status codes, the value written by get_bitrate to its output pointer, adjust_bitrate queue length, and a short caller stack as module+offset.
+
+The public Savitech LHDC V5 AOSP source documents the expected API shapes: set_bitrate(handle, bitrate_index), set_max_bitrate(handle, max_index), set_min_bitrate(handle, min_index), get_bitrate(handle, uint32_t *bitrate), and adjust_bitrate(handle, queue_len). This is an upstream reference for API shape; the proprietary runtime ELF remains authoritative. Directly hooking the encoder function entry also observes calls made through dlopen/dlsym, even when the QTI caller has no ordinary PLT relocation for these symbols.
+
+Run from Windows CMD; a compatible Frida client and running Frida server on the phone are required:
+
+~~~bat
+frida -U -p 19024 -l tools/frida/lhdc_v5_trace.js > lhdc_native_trace.txt 2>&1
+~~~
+
+Connect LHDC V5 and start playback before attaching. After attach succeeds, select 900 once, continue playback for a few seconds, then stop Frida with Ctrl+C. Save the final state separately:
+
+~~~bat
+adb shell dumpsys bluetooth_manager > lhdc_after_native_trace.txt
+~~~
+
+Refresh the PID if Bluetooth restarts. The script does not change arguments, return values, memory, or binary files. An attach failure or missing export is an instrumentation failure, not proof that the API is absent.
+
+### How to interpret the result
+
+1. If set_bitrate receives index 3 and get_bitrate returns 256000 immediately after the 900 request, QTI is passing a 256 target to the encoder. Inspect the narrow caller-side branch in libbluetooth_qti.so that constructs the target for request 0x8007.
+2. If set_bitrate initially receives index 7 / 900 but get_bitrate returns 256000 after adjust_bitrate or a later setter, the problem is in the subsequent ABR/adjust path, not the initial request conversion.
+3. If get_bitrate consistently returns 900000 while Android active config remains 0x8003, the encoder is already at 900 and the stale/mismatched codec-status callback must be investigated separately. Do not patch the encoder in this scenario.
+
+Do not globally replace all index 3 calls with 7: this would affect the normal 256-kbit/s selection and potentially Auto/ABR. A permanent binary patch is appropriate only after locating the QTI call site and the condition that limits the change to request 0x8007. The new patch must be combined with the existing whitelist patch, verify source and resulting SHA-256, and retain systemless rollback. Current tools/patch_whitelist.py and magisk-module/customize.sh implement only the whitelist change and are not yet prepared for another binary modification.
+
