@@ -80,3 +80,7 @@ Magisk получает метаданные из [update.json](update.json). В
 [Telegram: @ENEIZEM](https://t.me/ENEIZEM) · [Поддержать проект](https://www.donationalerts.com/r/eneizem)
 
 **Авторы проекта:** ENEIZEM & OpenAI ChatGPT. Сторонний код Qualcomm, Xiaomi и Savitech используется на условиях соответствующих лицензий.
+
+## Исследование native-цепочки и битрейта
+
+Новый отчёт включает инвентаризацию Bluetooth/QTI/LHDC-библиотек, runtime-пути и SHA-256, исследование Settings.apk через MT Manager (DEX Editor и обычный ARSC Editor), сопоставление Java-маппинга и новые наблюдения из native encoder log: [исследование native-битрейта](docs/NATIVE_BITRATE_INVESTIGATION.ru.md).
