@@ -23,13 +23,10 @@ Connect headphones supporting LHDC V5 and up to 1 Mbps on this codec and play mu
   adb shell dumpsys bluetooth_manager
   adb shell dumpsys media.audio_policy
   adb shell dumpsys media.audio_flinger
-The encoder's quality mode and transmission bitrate determine the active rate. In the latest 900-kbit/s selection test, the Bluetooth service received codecSpecific1=0x8003 and the encoder reported LOW_256 / 256000 bit/s. Encoder log samples showed about 259–264 kbit/s. A sustained 900-kbit/s stream is not confirmed.
+The encoder's quality mode and transmission bitrate determine the active rate. In a 900-kbit/s selection test, the corrected Java request reached the Bluetooth JNI boundary as codecSpecific1=0x8007, but the next active codec event remained 0x8003 and the encoder reported LOW_256 / 256000 bit/s. Native QTI logs show maximum LHDCV5_QUALITY_HIGH and current target LHDCV5_QUALITY_LOW3; these are separate parameters. A sustained 900-kbit/s stream is not confirmed. See the native bitrate report in the main project documentation.
 
 ROLLBACK
 Disable this module in Magisk and reboot. All changes are systemless overlays. Keep a recovery/safe-mode route available before installing a device-specific audio module.
 
 LICENSE
 The project license applies to original project files only. Qualcomm/Xiaomi vendor libraries remain third-party proprietary components and are not redistributed in this ZIP.
-
-Native bitrate investigation update (2026-12-23):
-The passive diagnostic capture reports peer max=1000 Kbps / min=64 Kbps. At a 900-kbit/s request, QTI logs final quality HIGH (900 Kbps), sets encoder max to LHDCV5_QUALITY_HIGH, but sets the encoder target to LHDCV5_QUALITY_LOW3; the next active codec event remains codecSpecific1=0x8003. This is a downstream native configuration/encoder issue, not a remaining Java row-index mapping issue. Full library inventory, binary hashes, Settings DEX/ARSC findings, log provenance and next steps: https://github.com/ENEIZEM/Magisk-Module-Fixing-LHDC-on-Xiaomi/blob/main/docs/NATIVE_BITRATE_INVESTIGATION.md
