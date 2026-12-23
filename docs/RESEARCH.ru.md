@@ -127,11 +127,13 @@ Runtime-тест подтверждает, что модуль преобраз�
 
 Дополнение остаётся отдельным от основного Magisk-установщика. Оно не изменяет базу LSPosed Manager и не устанавливает/активирует себя скрытно.
 
-## Почему модуль не принудительно меняет битрейт
+## Состояние native encoder
 
-В encoder-библиотеке есть функции управления битрейтом, но setter требует действующий encoder handle. Жизненный цикл этого handle и корректный путь вызова в данной vendor-сборке не подтверждены. Угадывание указателя или слепой патч поля конфигурации может нарушить работу Bluetooth или рассогласовать конфигурации телефона и наушников.
+В пассивном диагностическом захвате peer объявляет диапазон 64–1000 Kbps. При запросе 900 кбит/с QTI сообщает `final quality mode=HIGH (900 Kbps)`, вызывает `lhdcv5BT_set_max_bitrate(LHDCV5_QUALITY_HIGH)`, но для текущей цели вызывает `lhdcv5BT_set_bitrate(LHDCV5_QUALITY_LOW3)`. Следующее активное событие Android Bluetooth содержит `codecSpecific1=0x8003`. Максимальный предел и текущая цель encoder являются разными параметрами; числовое значение `LOW3` для этой версии не установлено.
 
-Поэтому основной модуль не фиксирует битрейт и не меняет свойства Bluetooth offload. Отдельный временный тест свойства `persist.bluetooth.a2dp_offload.disabled` нарушил маршрутизацию звука и не повысил битрейт LHDC; не используйте это свойство как исправление LHDC.
+Процесс `com.android.bluetooth` загружает `/system/lib64/liblhdcv5BT_enc.so` и `/system/lib64/liblhdcv5.so`. SHA-256 всех четырёх ELF-файлов из `lhdc-analysis/` совпадает с соответствующими значениями из `lhdc-v5-diag/device.txt`. Библиотеки содержат отдельные API для установки maximum/minimum/target bitrate, чтения текущего значения и ABR-коррекции.
+
+Экспорт функций сам по себе не раскрывает caller-side логику, аргументы и жизненный цикл encoder handle. Поэтому в текущей реализации нет принудительной записи target bitrate. Для подтверждения реального режима необходимо сопоставлять native target, результат чтения bitrate, активный codec callback и медиапоток.
 
 ## Полезная диагностика
 
@@ -169,11 +171,3 @@ findstr /I "DevSettingsDashboard BluetoothA2dp setCodecConfigPreference A2dpServ
 - [LHDC V5 encoder и справочная таблица индексов качества](https://github.com/WillyBilly06/LHDC-V5-Encoder)
 - [Исходник Android 13 A2DP Developer options controller](https://android.googlesource.com/platform/packages/apps/Settings/+/refs/heads/android13-release/src/com/android/settings/development/AbstractBluetoothA2dpPreferenceController.java)
 - [Android BluetoothA2dp API](https://android.googlesource.com/platform/packages/modules/Bluetooth/+/refs/tags/android-13.0.0_r1/framework/java/android/bluetooth/BluetoothA2dp.java)
-
-## Дополнение от 23.12.2026: native encoder
-
-В пассивном диагностическом capture из ENEIZEM/lhdc/lhdc-v5-diag подтверждено, что peer объявляет максимум 1000 Kbps и минимум 64 Kbps. При запросе 900 кбит/с QTI пишет final quality HIGH (900 Kbps), вызывает encoder max setter с LHDCV5_QUALITY_HIGH, но target setter — с LHDCV5_QUALITY_LOW3. Следующее active codec событие всё ещё содержит codecSpecific1=0x8003. Следовательно, выбранный maximum cap и текущий encoder target — разные параметры; числовое значение LOW3 для этой версии ещё не установлено.
-
-В runtime maps процесса com.android.bluetooth присутствуют /system/lib64/liblhdcv5BT_enc.so и /system/lib64/liblhdcv5.so. SHA-256 всех четырёх ELF-файлов из lhdc-analysis пересчитан по содержимому репозитория и совпал с соответствующими device hashes из lhdc-v5-diag/device.txt. Текущие исследовательские копии byte-identical к файлам, указанным в этом диагностическом capture. При этом ELF virtual address нельзя считать файловым offset или абсолютным адресом процесса: перед native hook/patch нужно учитывать load bias и ASLR.
-
-Подробности: [исследование native-битрейта](NATIVE_BITRATE_INVESTIGATION.ru.md), [карта Bluetooth-библиотек](NATIVE_LIBRARY_MAP.ru.md) и [выводы по логам](LOG_FINDINGS.ru.md).
