@@ -1,6 +1,6 @@
 **Languages**: [English](LSPOSED_RUNTIME_DIAGNOSTICS.md) | [Русский](LSPOSED_RUNTIME_DIAGNOSTICS.ru.md)
 
-# LSPosed runtime diagnostics — 2026-12-22
+# LSPosed runtime diagnostics
 
 ## Test target
 
@@ -96,16 +96,10 @@ The remaining problem is therefore **downstream of the corrected Settings mappin
 The current log contains two implementation issues which do not invalidate the forward-mapping result:
 
 - The reverse/current-row hook is **not installed**. The module reports `controller reader not found in hierarchy of com.android.settings.development.bluetooth.BluetoothQualityDialogPreferenceController`. Thus the current UI readback mapping is not yet runtime-verified.
-- A diagnostic attempt to hook the abstract base method `AbstractBluetoothDialogPreferenceController.writeConfigurationValues(int)` fails because abstract methods cannot be hooked. The concrete override on `BluetoothQualityDialogPreferenceController` is installed and executes successfully. The abstract-method attempt should be skipped in a cleanup build.
+- A diagnostic attempt to hook the abstract base method `AbstractBluetoothDialogPreferenceController.writeConfigurationValues(int)` fails because abstract methods cannot be hooked. The concrete override on `BluetoothQualityDialogPreferenceController` is installed and executes successfully. The abstract base hook adds no runtime coverage because the concrete override is already hooked.
 
-## 6. Next investigation
+## 6. Native observability boundary
 
-The next step is read-only inspection of the exact native Bluetooth/QTI libraries loaded by this ROM:
+The runtime logs confirm that `0x8007` crosses the Java/JNI boundary and that the subsequent active event still reports `0x8003`. They do not identify the native function or conditional branch responsible for the mismatch. The LSPosed records do not directly capture encoder setter arguments or the result of `lhdcv5BT_get_bitrate`; native encoder evidence is documented separately in [log findings](LOG_FINDINGS.md) and the [native library map](NATIVE_LIBRARY_MAP.md).
 
-1. Record the resolved on-device paths for `libbluetooth_qti.so` and related Bluetooth JNI/native libraries.
-2. Pull copies for local analysis and record their SHA-256 hashes and ELF ABI.
-3. Trace the JNI/native preference path from `A2dpNativeInterface.setCodecConfigPreference` to the QTI codec-configuration update and callback.
-4. Identify where the requested `0x8007` is discarded, normalized, or replaced by `0x8003`. Do not patch until that branch and its runtime conditions are established.
-5. Keep the existing main Magisk overlays, vendor files, VINTF and offload properties unchanged during this investigation.
-
-The raw HCI and LSPosed logs are intentionally not committed to this public repository: they contain device identifiers and Bluetooth metadata. This report contains only the derived, non-address-specific observations.
+The public report contains anonymized derived observations. Raw HCI/LSPosed captures may contain Bluetooth addresses and other identifying metadata.
