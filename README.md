@@ -25,20 +25,20 @@ All changes are systemless Magisk overlays. The module does not write directly t
 - SoC: Qualcomm SM7150.
 - OS: Android 13 / SDK 33.
 - ROM build: `V816.0.34.0.THGMIXM`.
-- Tested headset: OPPO Enco X3s.
+- Tested headset: headphones supporting LHDC V5 and up to 1 Mbps on this codec.
 - Requires Magisk 20.4 or newer.
 
 ### Installation
 
 1. Install `LHDC_Xiaomi_Sweet.zip` from **Magisk → Modules → Install from storage**.
 2. Reboot.
-3. Reconnect the OPPO Enco X3s.
+3. Reconnect the headphones supporting LHDC V5 and up to 1 Mbps on this codec.
 
 A clean installation needs only this module. When migrating from an earlier test setup, disable or remove previous standalone LHDC / A2DP audio-policy overlays and reboot first. Do not stack two audio-policy fixes.
 
 ### How to check
 
-Connect the OPPO Enco X3s and start music. The Bluetooth settings row may show **LHDC** or **HD Audio**; wording depends on the ROM. This is only a quick indication, not bitrate proof.
+Connect the headphones supporting LHDC V5 and up to 1 Mbps on this codec and start music. The Bluetooth settings row may show **LHDC** or **HD Audio**; wording depends on the ROM. This is only a quick indication, not bitrate proof.
 
 Check the active codec and route with:
 
@@ -79,4 +79,4 @@ Magisk reads update metadata from [update.json](update.json). The configured rel
 
 [Telegram: @ENEIZEM](https://t.me/ENEIZEM) · [Support the project](https://www.donationalerts.com/r/eneizem)
 
-**Project authors:** ENEIZEM & OpenAI ChatGPT. Third-party Qualcomm, Xiaomi, Savitech and OPPO code and trademarks remain subject to their own licenses and terms.
+**Project authors:** ENEIZEM & OpenAI ChatGPT. Third-party Qualcomm, Xiaomi and Savitech code remains subject to their own licenses and terms.
