@@ -140,4 +140,4 @@ Runtime-журнал сообщает, что обратный хук чтени
 - tools/extract_elf_tables.py — извлекает uint32 массивы из ELF symbols, в том числе backend bitrate lookup tables.
 - tools/README.md — команды, ограничения и различие ELF VA/file offset/runtime address.
 
-Синтаксис проверен через python -m py_compile; dumpsys parser проверен на новом пользовательском dump, ELF inspector — на ELF тестовом файле. Для воспроизведения анализа QTI/encoder нужны точные ELF-файлы с проверенными SHA-256. Сами проприетарные бинарники и необработанные Bluetooth captures в репозитории не хранятся.
+Синтаксис можно проверить через python -m py_compile tools/inspect_bt_dump.py tools/inspect_elf.py tools/extract_elf_tables.py. Для воспроизведения выводов dumpsys используйте локальный capture, а для native analysis — точные ELF-файлы с проверенными SHA-256. Сами проприетарные бинарники и необработанные Bluetooth captures в репозитории не хранятся.

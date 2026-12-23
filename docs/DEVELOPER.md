@@ -140,4 +140,4 @@ Read-only utilities are now available under tools:
 - tools/extract_elf_tables.py extracts uint32 arrays from named ELF symbols, including backend bitrate lookup tables.
 - tools/README.md documents commands, limitations and the distinction between ELF VA, file offset and runtime address.
 
-Syntax was checked with python -m py_compile; the dumpsys parser was tested against the new user dump and the ELF inspector against a test ELF. Reproducing QTI/encoder analysis requires exact ELF files with verified SHA-256. Proprietary binaries and raw Bluetooth captures are not stored in the repository.
+Syntax can be checked with python -m py_compile tools/inspect_bt_dump.py tools/inspect_elf.py tools/extract_elf_tables.py. Reproduce the dumpsys findings against a local capture and use exact ELF files with verified SHA-256 for native analysis. Proprietary binaries and raw Bluetooth captures are not stored in the repository.
