@@ -34,7 +34,7 @@
 
 ### 3.1. DEX и Smali
 
-В MT Manager APK был открыт через **DEX Editor+**, затем в `classes2.dex` изучены Smali-классы из переданных для анализа файлов:
+В MT Manager APK был открыт через **DEX Editor++**, затем в `classes2.dex` изучены Smali-классы из переданных для анализа файлов:
 
 - **BluetoothLHDCAudioQualityPreferenceController**;
 - **BluetoothA2dpConfigStore**.
