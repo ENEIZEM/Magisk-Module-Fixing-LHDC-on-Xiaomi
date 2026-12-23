@@ -7,7 +7,7 @@
 - Xiaomi Redmi Note 12 Pro 4G, model `2209116AG`, codename `sweet`.
 - Qualcomm SM7150; board platform `sm6150`.
 - Android 13 / SDK 33, HyperOS build `V816.0.34.0.THGMIXM`.
-- Headset: OPPO Enco X3s.
+- Headset: headphones supporting LHDC V5 and up to 1 Mbps on this codec.
 
 The findings below apply only to this device and firmware. They are not a generic Qualcomm LHDC fix.
 
@@ -36,7 +36,7 @@ The module does not modify physical `/vendor` files or VINTF.
 
 ### Runtime playback
 
-With Enco X3s connected and music playing, the following were verified:
+With headphones supporting LHDC V5 and up to 1 Mbps on this codec connected and music playing, the following were verified:
 
 - Bluetooth reports LHDC V5, codec type 19, 48 kHz, 24-bit, stereo.
 - The `bluetooth_qti` audio-policy module loads with a non-zero handle.
