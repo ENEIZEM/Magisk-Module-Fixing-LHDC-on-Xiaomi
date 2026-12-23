@@ -6,7 +6,7 @@
 
 - Device: Xiaomi Redmi Note 12 Pro 4G, model `2209116AG`, codename `sweet`.
 - ROM: HyperOS `V816.0.34.0.THGMIXM`, Android 13 / SDK 33.
-- Headset: OPPO Enco X3s.
+- Headset: headphones supporting LHDC V5 and up to 1 Mbps on this codec.
 - Add-on: `LHDC V5 Bitrate Fix 0.3.0-diagnostics`, legacy Xposed API 82, LSPosed v2.2.3.
 - Both LSPosed scopes were enabled: `com.android.settings` and `com.android.bluetooth`.
 
