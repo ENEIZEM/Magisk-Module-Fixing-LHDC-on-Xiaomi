@@ -1,0 +1,66 @@
+# Native LHDC V5 bitrate investigation
+
+Updated: 2026-12-23. This is the English summary of the [detailed Russian report](NATIVE_BITRATE_INVESTIGATION.ru.md).
+
+## Verified platform and current result
+
+Target: Xiaomi Redmi Note 12 Pro 4G, codename sweet, Qualcomm SM7150, Android 13 / SDK 33, HyperOS V816.0.34.0.THGMIXM. The connected headphones support LHDC V5 and advertise up to 1 Mbps on this codec.
+
+The Settings-to-codec forward mapping is fixed by the separate LSPosed module. A 900-kbit/s selection is translated to codecSpecific1=0x8007 and reaches BluetoothA2dp, A2dpService, A2dpCodecConfig and A2dpNativeInterface. The JNI wrapper returns true. However, the subsequent active codec event remains codecSpecific1=0x8003. Actual 900-kbit/s operation is not confirmed.
+
+## Settings APK analysis
+
+Settings.apk is /system_ext/priv-app/Settings/Settings.apk (SHA-256 74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1). In MT Manager, classes2.dex was examined using DEX Editor. Classes:
+- BluetoothLHDCAudioQualityPreferenceController
+- BluetoothA2dpConfigStore
+
+The controller calls findIndexOfValue(), which returns the selected row position (0–4), then ORs it with 0x8000. It does not use the entryValues numeric value as the LHDC quality index. ConfigStore stores and forwards the value unchanged.
+
+The forward mapping is [3,5,6,7,9] for menu rows 0–4:
+- 256 → 0x8003
+- 400 → 0x8005
+- 500/560 → 0x8006
+- 900 → 0x8007
+- Auto → 0x8009
+
+resources.arsc was examined in MT Manager using the standard ARSC Editor (not ARSC Editor+). IDs: 0x7f030065 values, 0x7f030064 titles, 0x7f030063 summaries. The Smali builds visible labels separately; the second visible row is created with string argument 0x190 (400). Editing only the values array would not fix the position-vs-quality-index bug. Settings.apk was not edited, resigned or installed.
+
+## Bluetooth library map
+
+The detailed report lists all files and roles. Key paths in the live com.android.bluetooth maps:
+- /system_ext/lib64/libbluetooth_qti.so — QTI A2DP/native codec configuration; highest-priority caller-side investigation target.
+- /system/lib64/libbluetooth_qti_jni.so — Java/native bridge; Java-side preference reaches this boundary.
+- /system_ext/lib64/vendor.qti.hardware.bluetooth_audio@2.1.so and @2.0.so — HIDL provider/port wrappers, not the encoder algorithm.
+- /system_ext/lib64/com.qualcomm.qti.bluetooth_audio@1.0.so — legacy QTI interface wrappers.
+- /system/lib64/liblhdcv5BT_enc.so — Bluetooth-facing LHDC V5 encoder API.
+- /system/lib64/liblhdcv5.so — Savitech LHDC V5 encoder implementation.
+- /system/lib64/liblhdcBT_enc.so and /system/lib64/liblhdc.so — legacy LHDC libraries, lower priority for this V5 issue.
+- /vendor/lib64/hw/android.hardware.bluetooth@1.0-impl-qti.so — QTI HCI UART HAL; controller transport/firmware, not bitrate logic.
+
+The five wrappers in lhdc-bins and the four encoder libraries in lhdc-analysis were inspected as ELF files. The V5 BT encoder sample exports lhdcv5BT_set_bitrate, lhdcv5BT_set_max_bitrate, lhdcv5BT_set_min_bitrate, lhdcv5BT_get_bitrate and lhdcv5BT_adjust_bitrate. The sample ELF virtual addresses are not file offsets or live addresses.
+
+The diagnostic device SHA-256 values do not match the V5 sample files in lhdc-analysis. Extract exact runtime files before comparing instruction offsets, hooking or patching.
+
+## Key native log observation — 2026-12-23
+
+The passive diagnostic capture in ENEIZEM/lhdc/lhdc-v5-diag shows:
+- Peer maximum bitrate: 1000 Kbps; peer minimum: 64 Kbps.
+- At a 900-kbit/s selection, QTI logs final quality HIGH (900 Kbps).
+- The encoder max setter is called with LHDCV5_QUALITY_HIGH.
+- The encoder target setter is called with LHDCV5_QUALITY_LOW3.
+- The following active codec event still reports codecSpecific1=0x8003.
+
+This separates maximum allowed bitrate from current target bitrate. The exact Kbps meaning of LOW3 has not yet been proven for this device build. Do not equate it with a fixed numeric rate based only on the enum name.
+
+Older test files show separate active outcomes: after900_bluetooth.txt reports LOW_256 / 256000, while negotiate900_bluetooth.txt and 900reboot_bluetooth.txt report LOW_320 / 320000. These are separate captures and must not be conflated.
+
+## Next steps
+
+1. Extract /system/lib64/liblhdcv5BT_enc.so and /system/lib64/liblhdcv5.so from the device and record SHA-256.
+2. Confirm exported symbols, enum values and ELF load bias on the exact device binaries.
+3. Trace A2DP_VendorAdjustCodecLhdcV5 and A2dpLhdcToHalConfig in libbluetooth_qti.so to find why max=HIGH but target=LOW3.
+4. Trace encoder handle creation, set max/min/target, get bitrate, encode, adjust and free lifecycle.
+5. Compare Settings request, Java/JNI arguments, native setters, active callback, encoder rate and HCI packet cadence for each quality option.
+6. Only after establishing the call path choose native interception or a systemless binary patch. Ordinary Java LSPosed hooks do not directly hook C exports.
+
+Do not force Bluetooth offload properties: an earlier persist.bluetooth.a2dp_offload.disabled=true experiment broke routing and did not fix the bitrate. Do not patch Settings.apk, guess encoder handles, use sample ELF addresses against device files, or fake active codec callbacks.
