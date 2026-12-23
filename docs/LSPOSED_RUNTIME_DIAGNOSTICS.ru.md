@@ -6,7 +6,7 @@
 
 - Устройство: Xiaomi Redmi Note 12 Pro 4G, модель `2209116AG`, codename `sweet`.
 - Прошивка: HyperOS `V816.0.34.0.THGMIXM`, Android 13 / SDK 33.
-- Наушники: OPPO Enco X3s.
+- Наушники: наушники с поддержкой LHDC V5 и битрейта до 1 Мбит/с в этом кодеке.
 - Дополнение: `LHDC V5 Bitrate Fix 0.3.0-diagnostics`, legacy Xposed API 82, LSPosed v2.2.3.
 - В LSPosed были включены обе области действия: `com.android.settings` и `com.android.bluetooth`.
 
