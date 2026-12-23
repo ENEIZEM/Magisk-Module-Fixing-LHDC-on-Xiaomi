@@ -80,3 +80,7 @@ Magisk reads update metadata from [update.json](update.json). The configured rel
 [Telegram: @ENEIZEM](https://t.me/ENEIZEM) · [Support the project](https://www.donationalerts.com/r/eneizem)
 
 **Project authors:** ENEIZEM & OpenAI ChatGPT. Third-party Qualcomm, Xiaomi and Savitech code remains subject to their own licenses and terms.
+
+## Native bitrate investigation
+
+A new report maps the Bluetooth/QTI/LHDC libraries, live runtime paths and SHA-256 hashes, documents the Settings.apk DEX/resources investigation, and analyzes the QTI encoder target-vs-maximum bitrate logs: [native bitrate investigation](docs/NATIVE_BITRATE_INVESTIGATION.md).
