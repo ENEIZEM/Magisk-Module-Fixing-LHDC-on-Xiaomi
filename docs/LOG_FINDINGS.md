@@ -112,6 +112,19 @@ The peer-reported 1000-Kbps maximum means that the peer capability advertised in
 
 `after900_logcat.txt` contains `LHDC not enabled in offload currently`, consistent with the software encoder path in that check. Do not infer LHDC offload from the generic `A2dpOffloadEnabled` field alone.
 
+### Important distinction: max target vs current target in the new capture
+
+The new `lhdc-v5-diag/logcat.txt` shows two separate encoder states:
+
+| Device log time | QTI quality mode | `set_max_bitrate` | `set_bitrate` | Context |
+|---|---|---|---|---|
+| 22:04:16.732 | initial `ABR` | `LHDCV5_QUALITY_HIGH` | `LHDCV5_QUALITY_LOW4` | Initial encoder setup after negotiation |
+| 22:05:07.928 | `HIGH (900 Kbps)` | `LHDCV5_QUALITY_HIGH` | `LHDCV5_QUALITY_LOW3` | QTI native quality configuration |
+| 22:06:12.296 | `HIGH (900 Kbps)` | `LHDCV5_QUALITY_HIGH` | `LHDCV5_QUALITY_LOW3` | Timestamp aligns with the LSPosed 900 request reaching the service as `0x8007` |
+| 22:09:00.438 | `HIGH (900 Kbps)` | `LHDCV5_QUALITY_HIGH` | `LHDCV5_QUALITY_LOW3` | Repeated 900 request in the LSPosed log |
+
+This is the key diagnostic fact: a `HIGH` maximum cap does not mean the current target was also set to `HIGH`. For the later 900 configurations, QTI selects `HIGH (900 Kbps)` as the quality/cap mode but calls the target setter with `LOW3`; the active codec event after the request still reports `codecSpecific1=0x8003`. The fixed numeric bitrate represented by `LOW3` in this firmware has not yet been established. The earlier `LOW4` at 22:04:16 belongs to the initial ABR state and must not be conflated with `LOW3` in the later 900 attempts.
+
 ## What the new 2026-12-23 snapshot shows
 
 ### 1. Dynamic loading of encoder libraries
