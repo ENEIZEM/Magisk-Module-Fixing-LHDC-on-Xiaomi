@@ -27,7 +27,7 @@ resources.arsc was examined in MT Manager using the standard ARSC Editor (not AR
 
 ## Bluetooth library map
 
-The detailed report lists all files and roles. Two additional stock QTI ELF copies are stored in the root of ENEIZEM/lhdc: libbluetooth_qti.so (ELF64 AArch64) and libbluetooth_qti2.so (ELF32 ARM). Compared with qti64_patched.so and qti32_patched.so, they differ only at the whitelist patch sites: 4 bytes at 0x48E228 (64-bit) and 6 bytes at 0x2EB9C2 (32-bit). They are offline stock comparison samples, not the active mapped library. The live process maps also showed generated interface libraries vendor.qti.hardware.bluetooth.audio-V1-ndk.so, android.hardware.bluetooth.audio-V2-ndk.so and android.hardware.bluetooth@1.0.so / @1.1.so; these are transport/interface wrappers, not LHDC encoder algorithms.
+The detailed report lists all files and roles. Two stock QTI ELF comparison copies were analyzed: libbluetooth_qti.so (ELF64 AArch64) and libbluetooth_qti2.so (ELF32 ARM). Compared with qti64_patched.so and qti32_patched.so, they differ only at the whitelist patch sites: 4 bytes at 0x48E228 (64-bit) and 6 bytes at 0x2EB9C2 (32-bit). They are offline stock comparison samples, not the active mapped library. The live process maps also showed generated interface libraries vendor.qti.hardware.bluetooth.audio-V1-ndk.so, android.hardware.bluetooth.audio-V2-ndk.so and android.hardware.bluetooth@1.0.so / @1.1.so; these are transport/interface wrappers, not LHDC encoder algorithms.
 
 Key paths in the live com.android.bluetooth maps:
 - /system_ext/lib64/libbluetooth_qti.so — QTI A2DP/native codec configuration and caller-side codec adaptation.
@@ -39,13 +39,13 @@ Key paths in the live com.android.bluetooth maps:
 - /system/lib64/liblhdcBT_enc.so and /system/lib64/liblhdc.so — legacy LHDC libraries, distinct from the V5 encoder path.
 - /vendor/lib64/hw/android.hardware.bluetooth@1.0-impl-qti.so — QTI HCI UART HAL; controller transport/firmware, not bitrate logic.
 
-The five wrappers in lhdc-bins and the four encoder libraries in lhdc-analysis were inspected as ELF files. The V5 BT encoder sample exports lhdcv5BT_set_bitrate, lhdcv5BT_set_max_bitrate, lhdcv5BT_set_min_bitrate, lhdcv5BT_get_bitrate and lhdcv5BT_adjust_bitrate. The sample ELF virtual addresses are not file offsets or live addresses.
+The five Bluetooth interface/HAL libraries and four encoder libraries were inspected as ELF files. The V5 BT encoder sample exports lhdcv5BT_set_bitrate, lhdcv5BT_set_max_bitrate, lhdcv5BT_set_min_bitrate, lhdcv5BT_get_bitrate and lhdcv5BT_adjust_bitrate. The sample ELF virtual addresses are not file offsets or live addresses.
 
 SHA-256 was recomputed from all four ELF binaries in lhdc-analysis and matches the corresponding device hashes recorded in lhdc-v5-diag/device.txt, including both V5 files. The current repository samples are therefore byte-identical to the files referenced by that diagnostic capture. Still distinguish ELF virtual addresses from file offsets and runtime addresses; verify the exact file hash and ELF load bias before native hooking or patching.
 
 ## Native encoder log observation
 
-The passive diagnostic capture in ENEIZEM/lhdc/lhdc-v5-diag shows:
+The passive diagnostic capture shows:
 - Peer maximum bitrate: 1000 Kbps; peer minimum: 64 Kbps.
 - At a 900-kbit/s selection, QTI logs final quality HIGH (900 Kbps).
 - The encoder max setter is called with LHDCV5_QUALITY_HIGH.
@@ -56,7 +56,7 @@ This separates maximum allowed bitrate from current target bitrate. The exact Kb
 
 Older test files show separate active outcomes: after900_bluetooth.txt reports LOW_256 / 256000, while negotiate900_bluetooth.txt and 900reboot_bluetooth.txt report LOW_320 / 320000. These are separate captures and must not be conflated.
 
-The raw diagnostic captures and ELF evidence archive are stored in `ENEIZEM/lhdc`, which is currently private on GitHub. Access to those files requires repository permissions; this public report includes the derived observations, runtime paths and hashes. Raw Bluetooth identifiers and vendor binaries are not reproduced here.
+The underlying captures may contain Bluetooth identifiers and vendor binaries; this report records only the relevant derived observations, runtime paths and hashes.
 
 ## Open native questions
 
