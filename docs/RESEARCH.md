@@ -69,7 +69,7 @@ The following mapping is used to interpret `codecSpecific1`. The active encoder 
 
 ### OEM Settings implementation
 
-The supplied system APK at `/system_ext/priv-app/Settings/Settings.apk` has SHA-256 `74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1`. In MT Manager, the APK was opened with **DEX Editor+** and `classes2.dex` Smali was inspected for `BluetoothLHDCAudioQualityPreferenceController` and `BluetoothA2dpConfigStore` (the two corresponding Smali files).
+The supplied system APK at `/system_ext/priv-app/Settings/Settings.apk` has SHA-256 `74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1`. In MT Manager, the APK was opened with **DEX Editor++** and `classes2.dex` Smali was inspected for `BluetoothLHDCAudioQualityPreferenceController` and `BluetoothA2dpConfigStore` (the two corresponding Smali files).
 
 The decoded controller confirms the source of the observed 900-kbit/s mismatch:
 
