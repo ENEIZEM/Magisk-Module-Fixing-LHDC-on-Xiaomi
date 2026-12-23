@@ -69,7 +69,7 @@ The following mapping is used to interpret `codecSpecific1`. The active encoder 
 
 ### OEM Settings implementation
 
-The supplied system APK at `/system_ext/priv-app/Settings/Settings.apk` has SHA-256 `74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1`. Static DEX inspection of `classes2.dex` identified `BluetoothLHDCAudioQualityPreferenceController` and `BluetoothA2dpConfigStore`.
+The supplied system APK at `/system_ext/priv-app/Settings/Settings.apk` has SHA-256 `74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1`. In MT Manager, the APK was opened with **DEX Editor** and `classes2.dex` Smali was inspected for `BluetoothLHDCAudioQualityPreferenceController` and `BluetoothA2dpConfigStore` (the two corresponding Smali files).
 
 The decoded controller confirms the source of the observed 900-kbit/s mismatch:
 
@@ -90,7 +90,7 @@ The APK's resources.arsc was successfully inspected with MT Manager's standard A
 
 Each array has five entries. The entryValues are identifiers used by the preference; findIndexOfValue() returns their row position. Editing these five resource integers alone cannot repair the bug because the Smali code uses the position rather than the entry's numeric content.
 
-The live Developer-options menu was confirmed to show **400 kbit/s** on its second row. The titles array transcription that said 320 was a user transcription mistake; the programmatic displayPreference() Smali is consistent with the live 400 label. The forward row-to-quality-index mapping for this ROM is therefore fixed as [3, 5, 6, 7, 9]:
+The second visible row is generated programmatically by `BluetoothLHDCAudioQualityPreferenceController` using R$string argument `0x190` (400). The `bluetooth_a2dp_codec_lhdc_playback_quality_titles` array in `resources.arsc` still contains 320 for that position, but the controller does not use that array for its visible programmatic label. The forward row-to-quality-index mapping for this ROM is therefore fixed as [3, 5, 6, 7, 9]:
 - 256 kbit/s → index 3 / 0x8003
 - 400 kbit/s → index 5 / 0x8005
 - 500/560 kbit/s → index 6 / 0x8006
