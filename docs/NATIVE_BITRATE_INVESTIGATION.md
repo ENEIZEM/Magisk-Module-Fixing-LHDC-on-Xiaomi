@@ -41,7 +41,7 @@ Key paths in the live com.android.bluetooth maps:
 
 The five Bluetooth interface/HAL libraries and four encoder libraries were inspected as ELF files. The V5 BT encoder sample exports lhdcv5BT_set_bitrate, lhdcv5BT_set_max_bitrate, lhdcv5BT_set_min_bitrate, lhdcv5BT_get_bitrate and lhdcv5BT_adjust_bitrate. The sample ELF virtual addresses are not file offsets or live addresses.
 
-SHA-256 was recomputed from all four ELF binaries in lhdc-analysis and matches the corresponding device hashes recorded in lhdc-v5-diag/device.txt, including both V5 files. The current repository samples are therefore byte-identical to the files referenced by that diagnostic capture. Still distinguish ELF virtual addresses from file offsets and runtime addresses; verify the exact file hash and ELF load bias before native hooking or patching.
+SHA-256 was independently recomputed from all four analyzed encoder ELF files and matches the corresponding device hashes recorded in the diagnostic metadata, including both V5 libraries. The analyzed files are therefore byte-identical to the binaries recorded on the device. Still distinguish ELF virtual addresses from file offsets and runtime addresses; verify the exact file hash and ELF load bias before native hooking or patching.
 
 ## Native encoder log observation
 
