@@ -154,7 +154,7 @@ Runtime-ограничение: хук чтения текущей строки 
 
 ### 5.2. SHA-256 файлов, зафиксированных на устройстве
 
-Эти SHA-256 записаны в lhdc-v5-diag/device.txt диагностическим сборщиком. Это хэши фактических файлов по runtime-путям на момент capture; libbluetooth_qti.so здесь уже является активной patched overlay-версией:
+Эти SHA-256 записаны в метаданных диагностического захвата. Это хэши фактических файлов по runtime-путям на момент capture; libbluetooth_qti.so здесь уже является активной patched overlay-версией:
 
 | Runtime-файл | SHA-256 устройства |
 |---|---|
@@ -165,13 +165,13 @@ Runtime-ограничение: хук чтения текущей строки 
 | /system_ext/lib64/libbluetooth_qti.so | 6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14 |
 | /system/lib64/libbluetooth_qti_jni.so | e8e2f844945c30be820b07e3a351164d8d42cdf160045d857d48a79c43c15340 |
 
-Хэш QTI совпадает с известным результатом whitelist-патча. SHA-256 четырёх ELF в `lhdc-analysis/` был независимо пересчитан по содержимому репозитория и совпал с device SHA-256 из `device.txt`; следовательно, эти текущие файлы byte-identical к библиотекам, указанным в диагностическом снимке. Git blob ID (например, `b98a0b4c6fe98d60d1e871032df243724cde24a7`) не является SHA-256 файла. Перед использованием VA для native hook/patch всё равно сверить SHA-256 конкретного извлечённого файла и определить runtime load bias.
+Хэш QTI совпадает с известным результатом whitelist-патча. SHA-256 всех четырёх проанализированных encoder ELF пересчитан непосредственно по бинарным файлам и совпадает с device SHA-256 из диагностических метаданных; следовательно, исследованные файлы побайтно соответствуют библиотекам, зафиксированным на устройстве. Перед использованием ELF VA для native hook/patch следует сверить SHA-256 конкретного файла и определить runtime load bias.
 
 ## 6. Что показали runtime-логи о native bitrate
 
 ### 6.1. Peer capabilities
 
-В lhdc-v5-diag/logcat.txt при разборе LHDC V5 capabilities записано:
+В диагностическом logcat при разборе LHDC V5 capabilities записано:
 
 - peer Max Bit Rate: **1000 Kbps**;
 - peer Min Bit Rate: **64 Kbps**;
@@ -221,7 +221,7 @@ Runtime-ограничение: хук чтения текущей строки 
 
 ### 6.4. Предупреждение is_support_lhdc5
 
-В новом lhdc-v5-diag/logcat.txt в 22:04:16 появляется is_support_lhdc5: can not support lhdc 5.0, хотя process maps показывает загруженный libbluetooth_qti.so с SHA патченной библиотеки, а затем logcat показывает распознанный LHDC V5 codec config и вызовы V5 encoder.
+В диагностическом logcat в 22:04:16 появляется is_support_lhdc5: can not support lhdc 5.0, хотя process maps показывает загруженный libbluetooth_qti.so с SHA патченной библиотеки, а затем logcat показывает распознанный LHDC V5 codec config и вызовы V5 encoder.
 
 Пока не установлено, к какому конкретному check/context относится эта ошибка и почему она сосуществует с последующим V5 runtime. Не использовать её отдельно как доказательство, что whitelist patch вообще не сработал. Её нужно исследовать совместно с call site, условиями и тем, кто пишет log tag.
 
