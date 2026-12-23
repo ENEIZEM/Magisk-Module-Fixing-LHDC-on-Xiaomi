@@ -32,7 +32,7 @@ Developer options / Settings
 
 ## Bluetooth HAL и interface libraries
 
-Все пять файлов — ELF64 AArch64. Исследованные копии находятся в приватном репозитории `ENEIZEM/lhdc/lhdc-bins/`.
+Все пять файлов — ELF64 AArch64; их назначение сопоставлено с runtime-путями и символами системных библиотек.
 
 | Файл в репозитории | Фактический путь на устройстве | Роль | Влияние на битрейт |
 |---|---|---|---|
@@ -67,7 +67,7 @@ Developer options / Settings
 
 ### Whitelist patch и runtime evidence
 
-Активный ARM64 path в диагностическом снимке: `/system_ext/lib64/libbluetooth_qti.so`. В `lhdc-v5-diag/device.txt` записан SHA-256:
+Активный ARM64 path в process maps: `/system_ext/lib64/libbluetooth_qti.so`. В В диагностических метаданных записан SHA-256:
 
 `6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14`
 
@@ -81,7 +81,7 @@ Developer options / Settings
 
 ## Реальные LHDC encoder-библиотеки, найденные в `com.android.bluetooth`
 
-В `lhdc-v5-diag/maps.log` сохранены два снимка `/proc/<PID>/maps` процесса `com.android.bluetooth`:
+В process maps сохранены два снимка `/proc/<PID>/maps` процесса `com.android.bluetooth`:
 
 - `22:04:09`, PID `25659`: отображаются `libbluetooth_qti.so`, JNI и Bluetooth Audio interface libraries; четыре отдельные LHDC-библиотеки ещё не видны.
 - `22:04:11`, тот же PID: появились все четыре файла ниже.
@@ -95,7 +95,7 @@ Developer options / Settings
 | `liblhdcBT_enc.so` | `/system/lib64/liblhdcBT_enc.so` | 23,264 B | `228e9f7393d528917dcdc2d49f7a4ec39571ad53ff486dcfdee78c3b33520692` | Bluetooth encoder API более раннего LHDC; зависит от `liblhdc.so`. Это не V5 API. |
 | `liblhdc.so` | `/system/lib64/liblhdc.so` | 4,001,592 B | `3cdc73f296a56864e245dfca8385d2d4f9a21793d05336c754779802b984573a` | Основной backend более раннего LHDC; зависимость legacy `liblhdcBT_enc.so`. Не путать с `liblhdcv5.so`. |
 
-Все четыре файла из `lhdc-analysis/` проверены как ELF64 AArch64. SHA-256, вычисленные по бинарникам в исследовательском репозитории, совпали с хэшами из `lhdc-v5-diag/device.txt`.
+Все четыре encoder-библиотеки проверены как ELF64 AArch64. Их SHA-256 совпадают с хэшами соответствующих runtime-файлов, записанными в диагностических метаданных.
 
 ### Экспортируемые функции `liblhdcv5BT_enc.so`
 
@@ -123,7 +123,7 @@ Developer options / Settings
 
 ## Что показывают runtime-логи о цепочке запроса
 
-LSPosed diagnostic records от 23.12.2026 показывают:
+LSPosed runtime records показывают:
 
 1. Выбор строки 900 кбит/с проходит через исправленный Settings mapping: `0x8003` (значение, переданное OEM Settings для четвёртой строки) преобразуется в `0x8007`.
 2. `createCodecConfig()` и `BluetoothA2dp.setCodecConfigPreference()` получают `0x8007`.
@@ -158,5 +158,4 @@ LSPosed diagnostic records от 23.12.2026 показывают:
 - [Выводы по логам](LOG_FINDINGS.ru.md)
 - [Отчёт Settings/Smali/ARSC и mapping](RESEARCH.ru.md)
 - [Runtime-диагностика LSPosed](LSPOSED_RUNTIME_DIAGNOSTICS.ru.md)
-- Исследовательские бинарники и диагностические снимки: [ENEIZEM/lhdc](https://github.com/ENEIZEM/lhdc)
 - Основные Magisk и LSPosed исходники: [Magisk-Module-Fixing-LHDC-on-Xiaomi](https://github.com/ENEIZEM/Magisk-Module-Fixing-LHDC-on-Xiaomi)
