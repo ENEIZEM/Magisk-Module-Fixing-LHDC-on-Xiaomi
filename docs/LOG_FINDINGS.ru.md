@@ -38,7 +38,9 @@ adb shell ps -A | findstr com.android.bluetooth
 Посмотреть загруженные Bluetooth/LHDC библиотеки (заменить `<PID>` на PID из предыдущей команды):
 
 ~~~bat
-adb shell su -c "grep -E 'liblhdc|libbluetooth_qti|bluetooth_audio' /proc/<PID>/maps"
+adb shell su -c "grep libbluetooth_qti /proc/<PID>/maps"
+adb shell su -c "grep liblhdcv5BT_enc /proc/<PID>/maps"
+adb shell su -c "grep liblhdcv5.so /proc/<PID>/maps"
 ~~~
 
 Снять SHA-256 файлов непосредственно с устройства:

@@ -44,3 +44,29 @@ python tools/extract_elf_tables.py liblhdcv5.so --symbol g_bitrate_table_48k --j
 ~~~
 
 By default it looks for symbols named g_bitrate_table and g_bitrate_table_* in .symtab/.dynsym. It reports the ELF VA, file offset, byte size, uint32 values and input SHA-256. A match is accepted only when the entire symbol range is backed by bytes in its defining file section.
+
+
+## inspect_lhdc_logcat.py
+
+Суммирует LHDC-сообщения logcat, не печатая исходные строки и идентификаторы устройств:
+
+~~~bat
+python tools/inspect_lhdc_logcat.py lhdc_900_logcat.txt
+python tools/inspect_lhdc_logcat.py lhdc_900_logcat.txt --json > lhdc_logcat_summary.json
+~~~
+
+Подсчитывает строки native bitrate setters/getter, quality enum labels, offload-path messages, encoder feeding/encode, успешные выходные пакеты и кортежи частичного заполнения буфера. Отсутствие setter-строк явно помечается как неопределённый результат: инструмент не доказывает, вызывались ли функции. Read-only, только стандартная библиотека Python.
+
+
+
+## inspect_lhdc_logcat.py
+
+Summarizes LHDC-related logcat diagnostics without printing raw lines or device identifiers:
+
+~~~bat
+python tools/inspect_lhdc_logcat.py lhdc_900_logcat.txt
+python tools/inspect_lhdc_logcat.py lhdc_900_logcat.txt --json > lhdc_logcat_summary.json
+~~~
+
+It counts native bitrate setter/getter strings, quality enum labels, offload-path messages, encoder feeding/encode messages, successful encoded packet outputs, and partial queued-sample tuples. Missing setter strings are explicitly reported as inconclusive: the tool cannot prove whether native functions were called. It is read-only and uses only the Python standard library.
+

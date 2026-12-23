@@ -38,7 +38,9 @@ adb shell ps -A | findstr com.android.bluetooth
 Inspect mapped Bluetooth/LHDC libraries (replace `<PID>` with the current PID from the previous command):
 
 ~~~bat
-adb shell su -c "grep -E 'liblhdc|libbluetooth_qti|bluetooth_audio' /proc/<PID>/maps"
+adb shell su -c "grep libbluetooth_qti /proc/<PID>/maps"
+adb shell su -c "grep liblhdcv5BT_enc /proc/<PID>/maps"
+adb shell su -c "grep liblhdcv5.so /proc/<PID>/maps"
 ~~~
 
 Read SHA-256 hashes directly from the device:

@@ -138,6 +138,7 @@ Read-only utilities are now available under tools:
 - tools/inspect_bt_dump.py extracts sanitized codecSpecific1, LHDC quality/bitrate, A2DP TxQueue and codec-config history from dumpsys bluetooth_manager. It records only the BTSNOOP summary compression envelope/hash and does not decode its undocumented binary schema.
 - tools/inspect_elf.py reads ELF64 section headers, dynsym/symtab, strings and relocation symbol names; when llvm-objdump is available it can disassemble a requested ELF VA range.
 - tools/extract_elf_tables.py extracts uint32 arrays from named ELF symbols, including backend bitrate lookup tables.
+- tools/inspect_lhdc_logcat.py summarizes LHDC encoder/setter/getter and offload messages without printing raw lines or identifiers.
 - tools/README.md documents commands, limitations and the distinction between ELF VA, file offset and runtime address.
 
-Syntax can be checked with python -m py_compile tools/inspect_bt_dump.py tools/inspect_elf.py tools/extract_elf_tables.py. Reproduce the dumpsys findings against a local capture and use exact ELF files with verified SHA-256 for native analysis. Proprietary binaries and raw Bluetooth captures are not stored in the repository.
+Syntax can be checked with python -m py_compile tools/inspect_bt_dump.py tools/inspect_elf.py tools/extract_elf_tables.py tools/inspect_lhdc_logcat.py. Reproduce the dumpsys findings against a local capture and use exact ELF files with verified SHA-256 for native analysis. Proprietary binaries and raw Bluetooth captures are not stored in the repository.

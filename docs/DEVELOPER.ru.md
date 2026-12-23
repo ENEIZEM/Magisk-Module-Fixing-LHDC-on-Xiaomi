@@ -138,6 +138,7 @@ Runtime-журнал сообщает, что обратный хук чтени
 - tools/inspect_bt_dump.py — извлекает обезличенное состояние codecSpecific1, LHDC quality/bitrate, A2DP TxQueue и историю codec config из dumpsys bluetooth_manager; дополнительно фиксирует только compression envelope/hash BTSNOOP summary, не декодируя его бинарный schema.
 - tools/inspect_elf.py — читает ELF64 section headers, dynsym/symtab, строки и relocation symbols; при наличии llvm-objdump может запросить дизассемблирование указанного ELF VA диапазона.
 - tools/extract_elf_tables.py — извлекает uint32 массивы из ELF symbols, в том числе backend bitrate lookup tables.
+- tools/inspect_lhdc_logcat.py — суммирует LHDC encoder/setter/getter и offload сообщения logcat без вывода сырых строк и идентификаторов.
 - tools/README.md — команды, ограничения и различие ELF VA/file offset/runtime address.
 
-Синтаксис можно проверить через python -m py_compile tools/inspect_bt_dump.py tools/inspect_elf.py tools/extract_elf_tables.py. Для воспроизведения выводов dumpsys используйте локальный capture, а для native analysis — точные ELF-файлы с проверенными SHA-256. Сами проприетарные бинарники и необработанные Bluetooth captures в репозитории не хранятся.
+Синтаксис можно проверить через python -m py_compile tools/inspect_bt_dump.py tools/inspect_elf.py tools/extract_elf_tables.py tools/inspect_lhdc_logcat.py. Для воспроизведения выводов dumpsys используйте локальный capture, а для native analysis — точные ELF-файлы с проверенными SHA-256. Сами проприетарные бинарники и необработанные Bluetooth captures в репозитории не хранятся.
