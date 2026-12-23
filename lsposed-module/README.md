@@ -64,3 +64,7 @@ See the full [runtime diagnostics report](../docs/LSPOSED_RUNTIME_DIAGNOSTICS.md
 - To roll back, disable the module in LSPosed Manager and force-stop Settings/Bluetooth or reboot.
 
 This is a debug-signed diagnostic build, not a stable public release. A future APK signed with a different debug key may require uninstalling the previous debug build before installing it.
+
+## Native follow-up — 2026-12-23
+
+A new passive capture confirms that the 900-kbit/s request crosses the Java/JNI boundary as **0x8007**, but QTI sets the encoder maximum to **LHDCV5_QUALITY_HIGH** while setting the current target to **LHDCV5_QUALITY_LOW3**. The next active codec event still reports **codecSpecific1=0x8003**. The Java mapping is fixed; the native encoder transition is not. Next targets are **A2DP_VendorAdjustCodecLhdcV5 / A2dpLhdcToHalConfig** and the V5 encoder API calls. See the [native bitrate investigation](../docs/NATIVE_BITRATE_INVESTIGATION.md).
