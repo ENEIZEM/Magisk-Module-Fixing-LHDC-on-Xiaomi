@@ -174,3 +174,11 @@ For another device or ROM, re-identify the Bluetooth libraries, source hashes, a
 - [LHDC V5 encoder and quality-index reference](https://github.com/WillyBilly06/LHDC-V5-Encoder)
 - [Android 13 A2DP Developer-options controller](https://android.googlesource.com/platform/packages/apps/Settings/+/refs/heads/android13-release/src/com/android/settings/development/AbstractBluetoothA2dpPreferenceController.java)
 - [Android BluetoothA2dp API](https://android.googlesource.com/platform/packages/modules/Bluetooth/+/refs/tags/android-13.0.0_r1/framework/java/android/bluetooth/BluetoothA2dp.java)
+
+## Update — native encoder findings (2026-12-23)
+
+The passive capture in ENEIZEM/lhdc/lhdc-v5-diag reports peer maximum 1000 Kbps and minimum 64 Kbps. When 900 Kbps is selected, QTI logs final quality HIGH (900 Kbps), calls the encoder max setter with LHDCV5_QUALITY_HIGH, but calls the target setter with LHDCV5_QUALITY_LOW3. The next active codec event still reports codecSpecific1=0x8003. Thus the maximum cap and current encoder target are separate values; the numeric Kbps mapping of LOW3 is not yet established for this build.
+
+The runtime maps for com.android.bluetooth include /system/lib64/liblhdcv5BT_enc.so and /system/lib64/liblhdcv5.so. The corresponding files in lhdc-analysis are research samples and their SHA-256 hashes differ from the device originals recorded in device.txt. Extract the exact device binaries and verify their hashes before native patching or hooking.
+
+See the [native bitrate investigation](NATIVE_BITRATE_INVESTIGATION.md) for the full library inventory, Settings Smali/resources investigation, log provenance, ADB/CMD commands and next steps.
