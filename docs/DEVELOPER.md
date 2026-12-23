@@ -116,13 +116,13 @@ The add-on hooks the Settings ConfigStore setter and codec-config creation path,
 
 ### Runtime result
 
-The 0.3.0-diagnostics build was installed and tested on the target phone on 2026-12-22. The 256-kbit/s selection mapped `0x8000 → 0x8003` and changed the active codec and HCI media-stream format. The 900-kbit/s selection mapped `0x8003 → 0x8007`; the value reached BluetoothA2dp, A2dpService, A2dpCodecConfig and A2dpNativeInterface, whose Java/JNI wrapper returned `true`. The following active codec event still reported `0x8003`, and the encoder/dump remained at LOW_256 / 256000 bit/s.
+Runtime testing of build 0.3.0-diagnostics confirmed the following: The 256-kbit/s selection mapped `0x8000 → 0x8003` and changed the active codec and HCI media-stream format. The 900-kbit/s selection mapped `0x8003 → 0x8007`; the value reached BluetoothA2dp, A2dpService, A2dpCodecConfig and A2dpNativeInterface, whose Java/JNI wrapper returned `true`. The following active codec event still reported `0x8003`, and the encoder/dump remained at LOW_256 / 256000 bit/s.
 
 This proves that the LSPosed module performs the Settings-side mapping and submits the corrected request. It does not yet achieve a 900-kbit/s stream. The downstream point that restores or selects `0x8003` remains unidentified. The logs do not establish that the headset is responsible.
 
 ### Known hook limitations
 
-The runtime log says the reverse/current-row reader hook was not found in `BluetoothQualityDialogPreferenceController`; reverse UI readback is not yet validated. A diagnostic attempt to hook the abstract base `writeConfigurationValues(int)` also fails, but the concrete controller override is hooked and executes. The abstract-method attempt should be skipped in a cleanup build.
+The runtime log says the reverse/current-row reader hook was not found in `BluetoothQualityDialogPreferenceController`; reverse UI readback is not yet validated. A diagnostic attempt to hook the abstract base `writeConfigurationValues(int)` also fails, but the concrete controller override is hooked and executes. The abstract base hook adds no coverage because the concrete override is already hooked and executes.
 
 See the [runtime diagnostics report](LSPOSED_RUNTIME_DIAGNOSTICS.md) and the [LSPosed module README](../lsposed-module/README.md). The APK is a debug build; it must remain separate from the base Magisk module until the actual bitrate issue is resolved and verified.
 
