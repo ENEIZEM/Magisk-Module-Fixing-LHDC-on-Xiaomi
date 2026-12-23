@@ -32,7 +32,7 @@ The collector source code is not stored in this directory. Therefore, this repor
 Get the current Bluetooth service PID:
 
 ~~~bat
-adb shell ps -A | grep com.android.bluetooth
+adb shell ps -A | findstr com.android.bluetooth
 ~~~
 
 Inspect mapped Bluetooth/LHDC libraries (replace `<PID>` with the current PID from the previous command):
