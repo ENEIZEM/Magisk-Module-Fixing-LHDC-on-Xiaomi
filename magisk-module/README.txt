@@ -5,7 +5,7 @@ TARGET
 - Qualcomm SM7150
 - Android 13 / SDK 33
 - HyperOS build V816.0.34.0.THGMIXM
-- Validated headset: OPPO Enco X3s
+- Validated headset: headphones supporting LHDC V5 and up to 1 Mbps on this codec
 
 THREE FIXES
 1. Systemless Xiaomi feature flag: /product/etc/device_features/sweet.xml, support_lhdc=false -> true. support_lhdc_offload is not changed.
@@ -19,7 +19,7 @@ Install this ZIP from Magisk -> Modules -> Install from storage. The installer i
 A clean installation needs only this module. Before migrating from an earlier test setup, disable or remove previous standalone LHDC / A2DP audio-policy overlays and reboot.
 
 VERIFY
-Connect OPPO Enco X3s and play music. The Bluetooth device row may show LHDC or HD Audio; the exact label varies by ROM. Confirm the active codec and route with:
+Connect headphones supporting LHDC V5 and up to 1 Mbps on this codec and play music. The Bluetooth device row may show LHDC or HD Audio; the exact label varies by ROM. Confirm the active codec and route with:
   adb shell dumpsys bluetooth_manager
   adb shell dumpsys media.audio_policy
   adb shell dumpsys media.audio_flinger
