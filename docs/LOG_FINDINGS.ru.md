@@ -32,7 +32,7 @@
 Получить актуальный PID Bluetooth service:
 
 ~~~bat
-adb shell ps -A | grep com.android.bluetooth
+adb shell ps -A | findstr com.android.bluetooth
 ~~~
 
 Посмотреть загруженные Bluetooth/LHDC библиотеки (заменить `<PID>` на PID из предыдущей команды):
