@@ -2,7 +2,7 @@
 
 # Карта Bluetooth-библиотек и нативного пути LHDC V5
 
-## Среда исследования
+## Целевая конфигурация
 
 - Устройство: Redmi Note 12 Pro 4G, модель `2209116AG`, codename `sweet`.
 - SoC: Qualcomm SM7150; board platform `sm6150`.
@@ -30,7 +30,7 @@ Developer options / Settings
 
 Отдельно существуют Bluetooth Audio HIDL/AIDL interface libraries и HCI HAL. Они обеспечивают интерфейс аудиопровайдера и транспорт к контроллеру, но не являются местом выбора качества LHDC V5.
 
-## Пять изученных библиотек из `lhdc-bins/`
+## Bluetooth HAL и interface libraries
 
 Все пять файлов — ELF64 AArch64. Исследованные копии находятся в приватном репозитории `ENEIZEM/lhdc/lhdc-bins/`.
 
@@ -42,11 +42,11 @@ Developer options / Settings
 | `qti_audio_2_0.so` | `/system_ext/lib64/vendor.qti.hardware.bluetooth_audio@2.0.so` | Более старая сгенерированная HIDL proxy/stub реализация интерфейсов Bluetooth Audio Provider / Factory. | Совместимость и доставка вызовов интерфейса; не основной алгоритм выбора качества LHDC V5. |
 | `qualcomm_audio_1_0.so` | `/system_ext/lib64/com.qualcomm.qti.bluetooth_audio@1.0.so` | Legacy HIDL interface wrappers для `com.qualcomm.qti.bluetooth_audio@1.0`. | Legacy interface/transport слой. Нет подтверждений, что именно здесь назначается bitrate активного LHDC V5 encoder. |
 
-### Почему эти пять файлов не следует патчить ради 900 кбит/с
+### Граница ответственности HAL и interface libraries
 
 `bluetooth_impl_qti.so` работает на уровне HCI-транспорта. Три HIDL-библиотеки — интерфейсные proxy/stub реализации. `libbluetooth_qti_jni.so` получает и передаёт запрос, но runtime-лог уже показывает, что `0x8007` доходит до JNI, а после этого активное событие всё равно содержит `0x8003`.
 
-Следовательно, повторное изменение HCI HAL, HIDL wrappers или уже пройденного Java/JNI участка не объясняет возврат к `0x8003`. Следующий анализ должен находиться ниже JNI: в Qualcomm A2DP codec adapter и encoder API.
+По имеющимся runtime-данным эти библиотеки обеспечивают HCI transport, интерфейс аудиопровайдера и Java/native handoff. Запрос `0x8007` доходит до JNI boundary, тогда как активная конфигурация остаётся `0x8003`; сам механизм изменения target bitrate находится ниже этого интерфейсного слоя.
 
 ## Главная Qualcomm A2DP-библиотека: `libbluetooth_qti.so`
 
@@ -65,7 +65,7 @@ Developer options / Settings
 
 Поэтому `libbluetooth_qti.so` — центральная точка для исследования того, как Android codec config преобразуется в vendor LHDC V5 quality mode и параметры encoder.
 
-### Уже установленный whitelist-патч
+### Whitelist patch и runtime evidence
 
 Активный ARM64 path в диагностическом снимке: `/system_ext/lib64/libbluetooth_qti.so`. В `lhdc-v5-diag/device.txt` записан SHA-256:
 
@@ -133,27 +133,26 @@ LSPosed diagnostic records от 23.12.2026 показывают:
 
 Итак, Java mapping исправлен и запрос доходит до native interface, но активная codec configuration не переходит на `0x8007`. Возврат `true` от JNI/API не доказывает, что encoder изменил bitrate.
 
-## Самое перспективное направление исправления
+## Неустановленные участки native-конфигурации
 
-Приоритет следующего этапа:
+В исследованных библиотеках обнаружены QTI-функции `A2DP_VendorAdjustCodecLhdcV5` и `A2dpLhdcToHalConfig`, а также отдельные encoder API для задания текущей цели, максимума, минимума и ABR-коррекции. Runtime-логи показывают, что для режима 900 кбит/с QTI выставляет максимум `LHDCV5_QUALITY_HIGH`, а текущую цель — `LHDCV5_QUALITY_LOW3`. Следующее активное событие Android Bluetooth содержит `codecSpecific1=0x8003`.
 
-1. Изучить relocation/import tables `libbluetooth_qti.so` и определить, где вызываются `lhdcv5BT_set_bitrate`, `lhdcv5BT_set_max_bitrate`, `lhdcv5BT_set_min_bitrate`, `lhdcv5BT_adjust_bitrate` и `lhdcv5BT_get_bitrate`.
-2. Сопоставить вызовы с `A2DP_VendorAdjustCodecLhdcV5` и `A2dpLhdcToHalConfig`: какие входные `codecSpecific1`, quality mode, min/max limits и значения передаются в encoder.
-3. При native instrumentation записать аргументы, return values, handle и последовательность вызовов вокруг выбора 900 кбит/с. Сравнить с режимом 256 кбит/с.
-4. Отдельно разобрать ABR. В более ранних logcat-снимках были `final quality mode(0x08) = ABR`, `lhdcv5BT_set_max_bitrate: Update Max target bitrate(HIGH)` и `lhdcv5BT_set_bitrate: Update target bitrate(LOW4)`. Это подтверждает, что max cap и текущий target — разные параметры. Точное соответствие `LOW4` фиксированному числу кбит/с в этой сборке пока не установлено.
-5. Только после определения сигнатур, enum и корректного encoder handle решать, нужен ли native hook или systemless binary patch. Java-only LSPosed hook не перехватывает произвольные C/C++ API-вызовы.
+Пока не прослежены:
+- преобразование входящего `codecSpecific1` и vendor quality mode в аргументы `lhdcv5BT_set_bitrate` и `lhdcv5BT_set_max_bitrate`;
+- соответствие внутренних enum `LOW3`, `LOW4` и `HIGH` конкретному битрейту текущей версии encoder;
+- источник активного callback с `0x8003` после отправки `0x8007`;
+- порядок и условия вызовов encoder `set` / `adjust` / `get` при обычном и ABR режимах.
 
-`libbluetooth_qti.so` — основной кандидат для изучения логики преобразования; `liblhdcv5BT_enc.so` — наиболее перспективная подтверждённая точка наблюдения/управления реальным V5 encoder API; `liblhdcv5.so` — связанный backend. HCI HAL и HIDL wrapper libraries не являются приоритетными целями.
+Наличие имен функций и экспортов подтверждает существование API, но не раскрывает сигнатуры, аргументы, handle lifecycle и ветвление caller-side кода. Java hooks подтверждают только путь до JNI/native interface; они не устанавливают внутренний native call graph.
 
-## Что не делать
 
-- Не считать Settings selection, `isSelectable=true` или JNI `result=true` доказательством активного битрейта.
-- Не подменять только UI/dumpsys callback значением 900: это не изменит поток.
-- Не менять `codecSpecific2/3/4`, codec priority или случайные поля config.
-- Не выключать и не принуждать Bluetooth offload через свойства: предыдущая проба `persist.bluetooth.a2dp_offload.disabled=true` нарушала маршрутизацию и не исправляла bitrate.
-- Не использовать ELF `st_value` как файловый offset. Учитывать ABI, build hash, relocation и ASLR.
-- Не распространять proprietary Qualcomm binaries публично; для документации достаточно путей, хэшей, размеров и результатов анализа.
+## Ограничения интерпретации
 
+- `isSelectable=true` отражает пригодность конфигурации по Android capability check, но не подтверждает применение конкретного encoder bitrate.
+- Возврат `true` от JNI/API не подтверждает, что активная конфигурация или текущая скорость кодирования изменились.
+- `codecSpecific1` — поле codec configuration; его следует сверять с encoder status и медиапотоком, а не трактовать как самостоятельное измерение битрейта.
+- ELF `st_value` — виртуальный адрес символа в образе ELF. Он не является файловым offset или абсолютным адресом процесса; runtime address зависит от load bias и ASLR.
+- Дамп HCI/AudioFlinger и имя режима не заменяют измерение encoder bitrate.
 ## Связанные материалы
 
 - [Выводы по логам](LOG_FINDINGS.ru.md)
