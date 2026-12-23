@@ -243,3 +243,7 @@ The sanitized analysis is reproducible with [tools/inspect_bt_dump.py](../tools/
 ### BTSnoop summary
 
 The dump contains BTSNOOP_LOG_SUMMARY. Its base64 payload decodes to 247193 bytes; a zlib stream starts at offset 9; decompressed size is 262133 bytes. SHA-256 of the decompressed payload: ee5329c1453c6d44190e8944ac0b91e8b24b96b85fe65c4332344a87c9f54273. The internal binary schema has not been recovered, so this is only compression-envelope/hash metadata, not HCI packet analysis.
+
+## Limitations of the original passive diagnostic module
+
+The previously inspected lhdc_v5_diag_module v0.1.0 is a passive collector: it records device/build metadata, process maps and selected logcat tags; it does not replace encoder exports or record arguments/return values of lhdcv5BT_* calls. Therefore, the absence of handle parameters, setter arguments or get_bitrate results in that capture does not mean those functions were not called. Establishing them requires separate runtime instrumentation or an available built-in diagnostics/dumpsys getter. The collector does not modify Bluetooth or encoder settings.

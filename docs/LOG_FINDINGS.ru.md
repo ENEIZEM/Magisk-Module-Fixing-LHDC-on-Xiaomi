@@ -243,3 +243,7 @@ findstr /i /c:"Current Codec:" /c:"LHDC quality mode" /c:"LHDC transmission bitr
 ### BTSnoop summary
 
 В dump присутствует BTSNOOP_LOG_SUMMARY: base64 payload декодируется в 247193 bytes; zlib stream начинается со смещения 9; распакованный размер — 262133 bytes. SHA-256 распакованного payload: ee5329c1453c6d44190e8944ac0b91e8b24b96b85fe65c4332344a87c9f54273. Его внутренний бинарный schema не восстановлен, поэтому это только описание compression envelope и hash, а не анализ HCI packets.
+
+## Ограничения исходного passive diagnostic module
+
+Ранее проверенный lhdc_v5_diag_module v0.1.0 — пассивный collector: он собирает device/build metadata, process maps и выбранные logcat tags; он не подменяет encoder exports и не записывает аргументы/return values lhdcv5BT_* вызовов. Поэтому отсутствие в его capture параметров handle, setter arguments или результатов get_bitrate не означает, что соответствующие функции не вызывались. Для этого нужны отдельная runtime instrumentation или доступный штатный diagnostics/dumpsys getter. Collector не изменяет настройки Bluetooth и encoder.
