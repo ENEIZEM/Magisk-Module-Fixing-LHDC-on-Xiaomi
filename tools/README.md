@@ -33,7 +33,7 @@ Install LLVM's llvm-objdump or an AArch64-capable objdump. An ELF virtual addres
 
 ## Reproducibility and safety
 
-Both scripts use only Python's standard library. Test syntax with python -m py_compile tools/inspect_bt_dump.py tools/inspect_elf.py. Do not commit proprietary Qualcomm/Xiaomi/Savitech shared libraries or unredacted Bluetooth dumps. Keep raw captures locally and publish only sanitized derived facts.
+All three tools use only Python's standard library. Test syntax with python -m py_compile tools/inspect_bt_dump.py tools/inspect_elf.py. Do not commit proprietary Qualcomm/Xiaomi/Savitech shared libraries or unredacted Bluetooth dumps. Keep raw captures locally and publish only sanitized derived facts.
 
 ## extract_elf_tables.py
 
