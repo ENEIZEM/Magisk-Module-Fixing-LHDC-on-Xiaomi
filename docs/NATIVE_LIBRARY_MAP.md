@@ -42,11 +42,11 @@ All five files are ELF64 AArch64. The analyzed copies are stored in the private 
 | `qti_audio_2_0.so` | `/system_ext/lib64/vendor.qti.hardware.bluetooth_audio@2.0.so` | Older generated HIDL proxy/stub for Bluetooth Audio Provider / Factory interfaces. | Interface-call compatibility and transport, not the primary LHDC V5 quality-selection algorithm. |
 | `qualcomm_audio_1_0.so` | `/system_ext/lib64/com.qualcomm.qti.bluetooth_audio@1.0.so` | Legacy HIDL interface wrappers for `com.qualcomm.qti.bluetooth_audio@1.0`. | Legacy interface/transport layer. There is no evidence that it assigns the active LHDC V5 encoder bitrate. |
 
-### Why these five are not the right 900-kbit/s patch targets
+### Responsibility boundary of the HAL and interface libraries
 
 `bluetooth_impl_qti.so` sits at the HCI transport layer. The three HIDL libraries are interface proxy/stub implementations. `libbluetooth_qti_jni.so` receives and forwards the request, but runtime hooks already show that `0x8007` reaches the JNI path while the subsequent active event still reports `0x8003`.
 
-Changing the HCI HAL, HIDL wrappers or the already-passed Java/JNI stage again would not explain the return to `0x8003`. The next investigation belongs below JNI: in the Qualcomm A2DP codec adapter and encoder API.
+These components provide HCI transport, Bluetooth Audio interfaces and the Java/native handoff. Runtime records show that `0x8007` reaches the JNI boundary while the active codec remains `0x8003`; the mechanism that selects the encoder target belongs below this interface layer.
 
 ## Main Qualcomm A2DP library: `libbluetooth_qti.so`
 
@@ -65,7 +65,7 @@ This library is different from the five interface/HAL files: it contains Qualcom
 
 Therefore, `libbluetooth_qti.so` is the central candidate for examining how Android codec config becomes vendor LHDC V5 quality mode and encoder parameters.
 
-### Existing whitelist patch
+### Whitelist patch and runtime evidence
 
 The active ARM64 path in the diagnostic snapshot is `/system_ext/lib64/libbluetooth_qti.so`. `lhdc-v5-diag/device.txt` records SHA-256:
 
@@ -77,7 +77,7 @@ However, `lhdc-v5-diag/logcat.txt` repeatedly reports around `22:04:16`:
 
 `is_support_lhdc5: can not support lhdc 5.0`
 
-Do not automatically treat this as proof that the exact predicate changed by the known whitelist patch rejected the device. Locate the call site for this message and determine whether it is a separate capability/parser check. Its appearance while the patched SHA is active is a discrepancy that requires investigation.
+The message alone does not establish that the exact predicate changed by the whitelist patch rejected the device. Its call site and relationship to capability parsing are not established. The message coexists with the patched library hash and later V5 configuration events.
 
 ## Actual LHDC encoder libraries found in `com.android.bluetooth`
 
@@ -93,7 +93,7 @@ This confirms dynamic loading of the LHDC libraries during the Bluetooth session
 | `liblhdcv5BT_enc.so` | `/system/lib64/liblhdcv5BT_enc.so` | 23,224 B | `e363775536dbc8835e119dd64d3307fc88864ae4b84314169f774ce21817f1ab` | LHDC V5 BT encoder API; depends on `liblhdcv5.so`; exports bitrate-control and encoder-handle functions. |
 | `liblhdcv5.so` | `/system/lib64/liblhdcv5.so` | 3,542,520 B | `63de1d0f3a1ed2dd74c70ba499871d1f6ec6514af4b875b0ef6e9d6cfcd72606` | Main LHDC V5 codec/backend; contains codec processing/AR APIs. |
 | `liblhdcBT_enc.so` | `/system/lib64/liblhdcBT_enc.so` | 23,264 B | `228e9f7393d528917dcdc2d49f7a4ec39571ad53ff486dcfdee78c3b33520692` | Bluetooth encoder API for earlier LHDC; depends on `liblhdc.so`. This is not the V5 API. |
-| `liblhdc.so` | `/system/lib64/liblhdc.so` | 4,001,592 B | `3cdc73f296a56864e245dfca8385d2d4f9a21793d05336c754779802b984573a` | Main backend for earlier LHDC; dependency of legacy `liblhdcBT_enc.so`. Do not confuse it with `liblhdcv5.so`. |
+| `liblhdc.so` | `/system/lib64/liblhdc.so` | 4,001,592 B | `3cdc73f296a56864e245dfca8385d2d4f9a21793d05336c754779802b984573a` | Main backend for earlier LHDC; dependency of legacy `liblhdcBT_enc.so`. This is distinct from the V5 backend `liblhdcv5.so`. |
 
 All four files in `lhdc-analysis/` were verified as ELF64 AArch64. SHA-256 values computed from the repository binaries match the hashes in `lhdc-v5-diag/device.txt`.
 
@@ -115,7 +115,7 @@ The binary's `.dynsym` exports the functions below. Values are ELF `st_value` (v
 
 This is the most concrete native-stage finding so far: the API is exported; target/max/min/adjust/get are separate operations; and the library is mapped in the Bluetooth process.
 
-An exported setter must not be called from an arbitrary context. First establish its exact signature, parameter order, accepted enum and lifetime of a valid encoder handle. Do not use a guessed or fabricated pointer.
+The setter requires a valid encoder handle. Its exact signature, parameter order, accepted enum and handle lifetime must be established from the matching implementation and runtime context.
 
 ### Legacy encoder API
 
@@ -123,7 +123,7 @@ An exported setter must not be called from an arbitrary context. First establish
 
 ## What runtime logs show about the request chain
 
-LSPosed diagnostic records from 2026-12-23 show:
+LSPosed diagnostic records show:
 
 1. Selecting the 900-kbit/s row passes through the corrected Settings mapping: `0x8003` (the value supplied by OEM Settings for the fourth row) becomes `0x8007`.
 2. `createCodecConfig()` and `BluetoothA2dp.setCodecConfigPreference()` receive `0x8007`.
@@ -133,27 +133,24 @@ LSPosed diagnostic records from 2026-12-23 show:
 
 The Java mapping is fixed and the request reaches the native interface, but the active codec configuration does not transition to `0x8007`. A `true` return from the JNI/API wrapper is not proof that the encoder changed bitrate.
 
-## Most promising direction
+## Unresolved parts of native codec configuration
 
-Prioritize the following native investigation:
+QTI exposes `A2DP_VendorAdjustCodecLhdcV5` and `A2dpLhdcToHalConfig` functions, while the V5 encoder API exposes separate setters for target, maximum and minimum bitrate plus adjustment and readback functions. Runtime logs show a 900-kbit/s request with maximum `LHDCV5_QUALITY_HIGH`, current target `LHDCV5_QUALITY_LOW3` and a subsequent active Android codec event of `0x8003`.
 
-1. Inspect `libbluetooth_qti.so` relocation/import tables to locate calls to `lhdcv5BT_set_bitrate`, `lhdcv5BT_set_max_bitrate`, `lhdcv5BT_set_min_bitrate`, `lhdcv5BT_adjust_bitrate` and `lhdcv5BT_get_bitrate`.
-2. Correlate those calls with `A2DP_VendorAdjustCodecLhdcV5` and `A2dpLhdcToHalConfig`: determine which incoming `codecSpecific1`, quality mode and min/max limits are passed to the encoder.
-3. With native instrumentation, record arguments, return values, handle and call order around the 900-kbit/s selection. Compare this with the 256-kbit/s case.
-4. Analyze ABR separately. Earlier logcat captures contained `final quality mode(0x08) = ABR`, `lhdcv5BT_set_max_bitrate: Update Max target bitrate(HIGH)` and `lhdcv5BT_set_bitrate: Update target bitrate(LOW4)`. This confirms that max cap and current target are separate parameters. The exact fixed-kbit/s mapping of `LOW4` in this build is not established.
-5. Only after establishing signatures, enums and valid encoder-handle lifetime should a native hook or systemless binary patch be considered. A Java-only LSPosed hook does not intercept arbitrary C/C++ API calls.
+The available evidence does not establish:
+- how incoming `codecSpecific1` and QTI quality mode map to the target setter argument;
+- the fixed Kbps meaning of `LOW3` and `LOW4` for this binary;
+- which native stage or callback produces the active `0x8003` after `0x8007` is submitted;
+- the order and conditions of target/max/min setters and ABR adjustment.
 
-`libbluetooth_qti.so` is the primary candidate for investigating conversion logic; `liblhdcv5BT_enc.so` is the most promising confirmed observation/control point for the real V5 encoder API; `liblhdcv5.so` is its linked backend. The HCI HAL and HIDL wrapper libraries are not priority targets.
+The exported functions and string references identify relevant interfaces, but do not by themselves establish the native call graph, arguments or control flow.
+## Interpretation limits
 
-## Do not
-
-- Treat a Settings selection, `isSelectable=true` or JNI `result=true` as proof of the active bitrate.
-- Fake the UI/dumpsys callback with 900; this does not change the stream.
-- Change `codecSpecific2/3/4`, codec priority or arbitrary config fields.
-- Disable or force Bluetooth offload with properties. A previous `persist.bluetooth.a2dp_offload.disabled=true` test broke routing and did not fix the bitrate.
-- Treat ELF `st_value` as a file offset. Account for ABI, build hash, relocations and ASLR.
-- Publish proprietary Qualcomm binaries; paths, hashes, sizes and analysis findings are enough for documentation.
-
+- `isSelectable=true` is an Android capability check, not confirmation that a specific encoder bitrate became active.
+- A `true` JNI/API return confirms the wrapper call result, not a change to the active codec configuration or encoder rate.
+- `codecSpecific1` is a codec-configuration field; it is not a standalone bitrate measurement.
+- ELF `st_value` is a virtual address in the ELF image, not a file offset or process absolute address. Runtime resolution depends on load bias and ASLR.
+- HCI/AudioFlinger dumps and quality labels do not replace encoder bitrate readback.
 ## Related material
 
 - [Log findings](LOG_FINDINGS.md)
