@@ -10,7 +10,7 @@
 - Add-on: `LHDC V5 Bitrate Fix 0.3.0-diagnostics`, legacy Xposed API 82, LSPosed v2.2.3.
 - Both LSPosed scopes were enabled: `com.android.settings` and `com.android.bluetooth`.
 
-The test used continuous music playback and a Full HCI snoop capture. The user selected 256 kbit/s and then 900 kbit/s. The selection timestamps below come from the module log; the Bluetooth state and media-packet observations were cross-checked against the supplied dumpsys and HCI files.
+The test used continuous music playback and a Full HCI snoop capture. The test sequence selected 256 kbit/s and then 900 kbit/s. The selection timestamps below come from the module log; the Bluetooth state and media-packet observations were cross-checked against the supplied dumpsys and HCI files.
 
 ## 1. The module attaches to the intended processes
 
