@@ -98,7 +98,7 @@ Runtime-ограничение: хук чтения текущей строки 
 | qti32_patched.so | Offline patched copy; 32-bit runtime path: /system_ext/lib/libbluetooth_qti.so | 32-битная версия QTI stack с тем же whitelist fix. | Для текущего 64-битного runtime-процесса вторична; нужна для совместимости ABI, если 32-bit путь реально используется. |
 | bluetooth32.so, bluetooth64.so | Точные runtime-пути не установлены | Небольшие ELF stub/framework helper binaries. Имеют строки-зависимости Android Bluetooth audio/HCI interfaces; изученные таблицы не показали полезных LHDC bitrate exports. | Не приоритетны. Не следует приписывать им логику энкодера без дополнительной проверки. |
 
-#### libbluetooth_qti.so: главный caller-side кандидат
+#### QTI A2DP codec adapter: `libbluetooth_qti.so`
 
 В QTI бинарнике найдены строки/символические имена, относящиеся к:
 
@@ -301,6 +301,8 @@ adb pull /data/local/tmp/liblhdcv5.so liblhdcv5_device.so
 
 
 ## 9. Источники и связанные материалы
+
+Архив исходных диагностических captures и исследовательских ELF-файлов находится в `ENEIZEM/lhdc`, который в настоящее время имеет статус private на GitHub. Доступ к raw-файлам требует прав репозитория; этот публичный отчёт содержит производные наблюдения, runtime-пути и хэши. Сырые Bluetooth-идентификаторы и vendor binaries не включены в публичные документы.
 
 - Основной проект Magisk/LSPosed: [Magisk-Module-Fixing-LHDC-on-Xiaomi](https://github.com/ENEIZEM/Magisk-Module-Fixing-LHDC-on-Xiaomi).
 - Репозиторий логов и исследовательских ELF: [lhdc](https://github.com/ENEIZEM/lhdc).
