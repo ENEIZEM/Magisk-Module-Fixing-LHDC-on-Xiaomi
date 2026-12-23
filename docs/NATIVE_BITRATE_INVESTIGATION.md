@@ -10,7 +10,7 @@ The Settings-to-codec forward mapping is fixed by the separate LSPosed module. A
 
 ## Settings APK analysis
 
-Settings.apk is /system_ext/priv-app/Settings/Settings.apk (SHA-256 74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1). In MT Manager, classes2.dex was examined using DEX Editor. Classes:
+Settings.apk is /system_ext/priv-app/Settings/Settings.apk (SHA-256 74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1). In MT Manager, classes2.dex was examined using DEX Editor+. Classes:
 - BluetoothLHDCAudioQualityPreferenceController
 - BluetoothA2dpConfigStore
 
@@ -23,7 +23,7 @@ The forward mapping is [3,5,6,7,9] for menu rows 0–4:
 - 900 → 0x8007
 - Auto → 0x8009
 
-resources.arsc was examined in MT Manager using the standard ARSC Editor (not ARSC Editor+). IDs: 0x7f030065 values, 0x7f030064 titles, 0x7f030063 summaries. The Smali builds visible labels separately; the second visible row is created with string argument 0x190 (400). Editing only the values array would not fix the position-vs-quality-index bug. Settings.apk was not edited, resigned or installed.
+resources.arsc was examined in MT Manager using the standard Arsc Editor (not Arsc Editor+). IDs: 0x7f030065 values, 0x7f030064 titles, 0x7f030063 summaries. The Smali builds visible labels separately; the second visible row is created with string argument 0x190 (400). Editing only the values array would not fix the position-vs-quality-index bug. Settings.apk was not edited, resigned or installed.
 
 ## Bluetooth library map
 
@@ -39,7 +39,7 @@ The detailed report lists all files and roles. Key paths in the live com.android
 
 The five wrappers in lhdc-bins and the four encoder libraries in lhdc-analysis were inspected as ELF files. The V5 BT encoder sample exports lhdcv5BT_set_bitrate, lhdcv5BT_set_max_bitrate, lhdcv5BT_set_min_bitrate, lhdcv5BT_get_bitrate and lhdcv5BT_adjust_bitrate. The sample ELF virtual addresses are not file offsets or live addresses.
 
-The diagnostic device SHA-256 values do not match the V5 sample files in lhdc-analysis. Extract exact runtime files before comparing instruction offsets, hooking or patching.
+SHA-256 was recomputed from all four ELF binaries in lhdc-analysis and matches the corresponding device hashes recorded in lhdc-v5-diag/device.txt, including both V5 files. The current repository samples are therefore byte-identical to the files referenced by that diagnostic capture. Still distinguish ELF virtual addresses from file offsets and runtime addresses; verify the exact file hash and ELF load bias before native hooking or patching.
 
 ## Key native log observation — 2026-12-23
 
