@@ -48,7 +48,7 @@ Developer options / Settings
 
 По имеющимся runtime-данным эти библиотеки обеспечивают HCI transport, интерфейс аудиопровайдера и Java/native handoff. Запрос `0x8007` доходит до JNI boundary, тогда как активная конфигурация остаётся `0x8003`; сам механизм изменения target bitrate находится ниже этого интерфейсного слоя.
 
-## Главная Qualcomm A2DP-библиотека: `libbluetooth_qti.so`
+## QTI A2DP codec adapter: `libbluetooth_qti.so`
 
 **ARM64:** `/system_ext/lib64/libbluetooth_qti.so`  
 **ARM32:** `/system_ext/lib/libbluetooth_qti.so`
