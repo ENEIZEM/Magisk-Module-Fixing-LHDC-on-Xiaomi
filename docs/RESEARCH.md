@@ -176,3 +176,13 @@ For another device or ROM, re-identify the Bluetooth libraries, source hashes, a
 - [LHDC V5 encoder and quality-index reference](https://github.com/WillyBilly06/LHDC-V5-Encoder)
 - [Android 13 A2DP Developer-options controller](https://android.googlesource.com/platform/packages/apps/Settings/+/refs/heads/android13-release/src/com/android/settings/development/AbstractBluetoothA2dpPreferenceController.java)
 - [Android BluetoothA2dp API](https://android.googlesource.com/platform/packages/modules/Bluetooth/+/refs/tags/android-13.0.0_r1/framework/java/android/bluetooth/BluetoothA2dp.java)
+
+## Update from the new live dump (2026-12-23)
+
+The new dumpsys bluetooth_manager simultaneously reports Current Codec = LHDC V5, active codecSpecific1 = 0x8003 and a separate A2DP LHDC V5 State block with LOW_256 and transmission-bitrate field 256000 (256 kbit/s). Encoder config is 48 kHz, 24 bit, stereo; playback is active. A2DP history shows an earlier 0x8004 followed by a transition to 0x8003. Separate earlier captures associated 0x8004 with LOW_320 / 320 kbit/s.
+
+For this tested build at 48 kHz, the practical observed mapping is therefore refined to 0x8003 ↔ LOW_256 / 256 kbit/s and 0x8004 ↔ LOW_320 / 320 kbit/s. This does not prove that the headset rejected 900; in the earlier capture QTI itself passed target LOW3, while the new dump confirms a 256-kbit/s active state in a separate session. Fixed 900-kbit/s operation remains unachieved.
+
+A2dpOffloadEnabled=true is a global flag and does not prove hardware offload for LHDC V5 specifically. TxQueue reports zero flushed/dropped/dropouts and one 1440-byte underflow; do not link this to the quality issue without a separate test. The 0/2266 encoder packet-counter semantics are unknown.
+
+Read-only analysis tools: [dumpsys parser](../tools/inspect_bt_dump.py), [ELF inspector](../tools/inspect_elf.py), [tool guide](../tools/README.md). The original dump and proprietary binaries were not added to Git.

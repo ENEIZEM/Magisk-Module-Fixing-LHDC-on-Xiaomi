@@ -157,3 +157,23 @@ The exported functions and string references identify relevant interfaces, but d
 - [Settings/Smali/ARSC mapping report](RESEARCH.md)
 - [LSPosed runtime diagnostics](LSPOSED_RUNTIME_DIAGNOSTICS.md)
 - Main Magisk and LSPosed sources: [Magisk-Module-Fixing-LHDC-on-Xiaomi](https://github.com/ENEIZEM/Magisk-Module-Fixing-LHDC-on-Xiaomi)
+
+## Additional static QTI ELF findings (build-specific and provisional)
+
+The analyzed ARM64 QTI ELF with device SHA-256 6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14 contains V5 encoder API strings and dynamically resolves encoder functions through dlopen/dlsym. Therefore, the absence of an ordinary static PLT relocation for lhdcv5BT_* does not mean QTI never calls the encoder; PLT-only observation can miss these calls.
+
+Preliminary manual ARM64 code annotation identified the following candidates in the QTI function-pointer table (offsets relative to that table's base, not file offsets):
+
+| Offset | Candidate API |
+|---:|---|
+| +0x2D0 | lhdcv5BT_get_bitrate |
+| +0x2D8 | lhdcv5BT_set_bitrate |
+| +0x2E0 | lhdcv5BT_set_max_bitrate |
+| +0x2E8 | lhdcv5BT_set_min_bitrate |
+| +0x300 | lhdcv5BT_init_encoder |
+
+The inspected encoder-configuration sequence appears to pass the target during initialization, then set max/min and set the target again. Candidate configuration-structure fields are +0x1C (target), +0x24 (max) and +0x28 (min). A separate global structure has provisional candidates +0x274 (target), +0x27C and +0x280 (other bitrate indices), +0x258 (encoder state). A getter call site lies around ELF VA 0x493620–0x493760 and is associated with the diagnostic format string “LHDC transmission bitrate (Kbps) : %d”.
+
+**All offsets above are provisional results of manual static disassembly of one exact ELF, not confirmed ABI/source declarations or runtime hook results.** They depend on the exact QTI build, must not be used as patch offsets, and require re-validation against SHA-256, function boundaries, data flow and runtime call arguments. ELF VA, file offset and runtime address are distinct; runtime addresses also depend on load bias/ASLR.
+
+Use [tools/inspect_elf.py](../tools/inspect_elf.py) to reproduce section/symbol/string/relocation inspection; use external llvm-objdump for AArch64 instructions. These tools do not modify binaries.

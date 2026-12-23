@@ -171,3 +171,13 @@ findstr /I "DevSettingsDashboard BluetoothA2dp setCodecConfigPreference A2dpServ
 - [LHDC V5 encoder и справочная таблица индексов качества](https://github.com/WillyBilly06/LHDC-V5-Encoder)
 - [Исходник Android 13 A2DP Developer options controller](https://android.googlesource.com/platform/packages/apps/Settings/+/refs/heads/android13-release/src/com/android/settings/development/AbstractBluetoothA2dpPreferenceController.java)
 - [Android BluetoothA2dp API](https://android.googlesource.com/platform/packages/modules/Bluetooth/+/refs/tags/android-13.0.0_r1/framework/java/android/bluetooth/BluetoothA2dp.java)
+
+## Актуализация по новому live dump (23.12.2026)
+
+В новом dumpsys bluetooth_manager одновременно присутствуют Current Codec = LHDC V5, active codecSpecific1 = 0x8003 и отдельный раздел A2DP LHDC V5 State с LOW_256 и transmission bitrate field 256000 (256 kbit/s). Конфигурация encoder: 48 kHz, 24 bit, stereo; playback active. История A2DP показывает более раннее 0x8004, затем переход на 0x8003. В отдельных captures 0x8004 соответствовал LOW_320 / 320 kbit/s.
+
+Следовательно, для текущей проверенной сборки при 48 kHz практическая таблица наблюдений уточнена: 0x8003 ↔ LOW_256 / 256 kbit/s; 0x8004 ↔ LOW_320 / 320 kbit/s. Это не доказывает, что выбор 900 отклонён наушниками; в предыдущем capture QTI сам передавал target LOW3, а новый dump подтверждает фактическое состояние 256 kbit/s в отдельном сеансе. Фиксированный режим 900 kbit/s по-прежнему не достигнут.
+
+A2dpOffloadEnabled=true — глобальный флаг и не доказывает hardware offload именно LHDC V5. TXQueue reports zero flushed/dropped/dropouts, one 1440-byte underflow; не связывать это с проблемой качества без отдельного теста. Число 0/2266 из encoder packet counter имеет неустановленную семантику.
+
+Инструменты read-only анализа: [dumpsys parser](../tools/inspect_bt_dump.py), [ELF inspector](../tools/inspect_elf.py), [инструкция](../tools/README.md). Исходный dump и проприетарные бинарники не добавлялись в Git.

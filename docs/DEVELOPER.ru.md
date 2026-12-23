@@ -131,3 +131,12 @@ Runtime-журнал сообщает, что обратный хук чтени
 - [Руководство по Magisk modules](https://topjohnwu.github.io/Magisk/guides.html)
 - [Savitech LHDC Codec for AOSP 13](https://gitlab.com/savitech-lhdc/savitech-lhdc-codec-aosp-13.0.0_r2)
 - [Android 13 BluetoothA2dp API](https://android.googlesource.com/platform/packages/modules/Bluetooth/+/refs/tags/android-13.0.0_r1/framework/java/android/bluetooth/BluetoothA2dp.java)
+
+## Инструменты анализа native LHDC
+
+В tools добавлены read-only утилиты:
+- tools/inspect_bt_dump.py — извлекает обезличенное состояние codecSpecific1, LHDC quality/bitrate, A2DP TxQueue и историю codec config из dumpsys bluetooth_manager; дополнительно фиксирует только compression envelope/hash BTSNOOP summary, не декодируя его бинарный schema.
+- tools/inspect_elf.py — читает ELF64 section headers, dynsym/symtab, строки и relocation symbols; при наличии llvm-objdump может запросить дизассемблирование указанного ELF VA диапазона.
+- tools/README.md — команды, ограничения и различие ELF VA/file offset/runtime address.
+
+Синтаксис проверен через python -m py_compile; dumpsys parser проверен на новом пользовательском dump, ELF inspector — на ELF тестовом файле. Для воспроизведения анализа QTI/encoder нужны точные ELF-файлы с проверенными SHA-256. Сами проприетарные бинарники и необработанные Bluetooth captures в репозитории не хранятся.

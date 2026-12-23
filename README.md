@@ -84,3 +84,7 @@ Magisk reads update metadata from [update.json](update.json). The configured rel
 ## Native bitrate investigation
 
 The detailed [native bitrate investigation](docs/NATIVE_BITRATE_INVESTIGATION.md) documents the Settings.apk DEX/resources work and the target-vs-maximum bitrate discrepancy. Complementary reports: [Bluetooth library map](docs/NATIVE_LIBRARY_MAP.md) and [log findings, capture provenance and ADB commands](docs/LOG_FINDINGS.md).
+
+### Diagnostic update 2026-12-23
+
+A new live dumpsys confirms active LHDC V5 LOW_256 / 256 kbit/s with codecSpecific1=0x8003 (48 kHz / 24 bit / stereo). Earlier separate captures associated 0x8004 with LOW_320 / 320 kbit/s. The requested 900 kbit/s mode is still not achieved; Java mapping is fixed and the unresolved behavior remains below the Java/JNI boundary. Raw Bluetooth dumps are not published. See [updated findings](docs/LOG_FINDINGS.md), [native investigation](docs/NATIVE_BITRATE_INVESTIGATION.md) and [read-only tools](tools/README.md).

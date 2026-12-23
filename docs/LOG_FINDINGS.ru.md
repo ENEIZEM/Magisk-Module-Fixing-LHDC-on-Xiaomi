@@ -191,3 +191,55 @@ LSPosed runtime log содержит записи:
 В текущих captures нет одновременной записи аргументов и return values native setter-функций, действительного encoder handle и результата `lhdcv5BT_get_bitrate` для того же момента, когда активная конфигурация меняется на `0x8003`. Также не восстановлен полный native call graph от `A2dpNativeInterface` до `A2DP_VendorAdjustCodecLhdcV5` и encoder API. Поэтому точный branch, формирующий `LOW3`, пока не установлен.
 
 См. [карту нативных библиотек](NATIVE_LIBRARY_MAP.ru.md).
+
+## Актуализация 23.12.2026: новый live Bluetooth dump
+
+Получен новый вывод dumpsys bluetooth_manager. Он подтверждает не только поле codecSpecific1, но и отдельное состояние LHDC V5 encoder:
+
+- Current Codec: LHDC V5; воспроизведение активно.
+- Активный mCodecSpecific1 = 32771 = 0x8003; конфигурация 48 kHz / 24 bit / stereo; Priority = 1000000.
+- A2DP LHDC V5 State: quality mode LOW_256; поле transmission bitrate содержит 256000; очередь encoder = 0. В данном представлении значение 256000 соответствует 256 kbit/s, несмотря на подпись поля “Kbps”.
+- История A2DP показывает 0x8004 в 23:57:54.243 и 23:57:55.160, затем 0x8003 с 23:59:00.873 и далее до 23:59:48.491. Это смена конфигурации в рамках одного нового dump, а не смесь разных файлов.
+- Следовательно, для исследованной прошивки при 48 kHz новый live capture напрямую связывает активный 0x8003 с LOW_256 / 256 kbit/s. Старые отдельные captures связывают 0x8004 с LOW_320 / 320 kbit/s. Это соответствие подтверждено для конкретной конфигурации/сборки; не переносить автоматически на иные версии encoder или sample rate.
+
+В старом logcat capture при запросе 900 QTI логировал set_bitrate(LOW3), а затем active config 0x8003. Новый dumpsys является отдельным сеансом, поэтому связь LOW3 → 0x8003 → LOW_256 / 256 kbit/s подтверждается сопоставлением двух независимых captures, а не одним синхронным трассированием всех вызовов.
+
+### Дополнительные счётчики нового dump
+
+- PCM reads: 19720 expected / 19719 actual.
+- PCM bytes: 28396800 expected / 28395360 actual, разница 1440 bytes.
+- A2DP TxQueue: flushed/dropped/dropouts = 0 / 0 / 0; underflow count = 1, underflow bytes = 1440.
+- Encoder packet counter отображает expected/dropped = 0 / 2266. Его семантика здесь не установлена; не считать 2266 потерянными пакетами, поскольку отдельные TxQueue dropped/dropouts равны нулю.
+- A2dpOffloadEnabled=true сам по себе не доказывает, что именно LHDC V5 работает через hardware offload.
+
+### Проверка библиотек и ошибка команды maps
+
+Пользователь получил PID 19024 и SHA-256:
+
+| Runtime-файл | SHA-256 |
+|---|---|
+| /system_ext/lib64/libbluetooth_qti.so | 6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14 |
+| /system/lib64/liblhdcv5BT_enc.so | e363775536dbc8835e119dd64d3307fc88864ae4b84314169f774ce21817f1ab |
+| /system/lib64/liblhdcv5.so | 63de1d0f3a1ed2dd74c70ba499871d1f6ec6514af4b875b0ef6e9d6cfcd72606 |
+
+Хэши совпадают с ранее исследованными device metadata / ELF copies. Команда чтения maps завершилась с /proc//maps, потому что переменная PID внутри переданной команды оказалась пустой. Сам PID был получен отдельно; это ошибка формы команды, а не доказательство отсутствия библиотек в процессе.
+
+Для Windows CMD использовать два шага: сначала получить PID, затем подставить его буквальное значение в следующий вызов:
+
+~~~bat
+adb shell su -c "pidof com.android.bluetooth"
+adb shell su -c "grep -E 'libbluetooth_qti|liblhdcv5BT_enc|liblhdcv5.so' /proc/19024/maps"
+~~~
+
+При следующем запуске процесса обновить PID перед выполнением второй команды. Для проверки только состояния кодека можно использовать:
+
+~~~bat
+adb shell dumpsys bluetooth_manager > lhdc_bluetooth_dump.txt
+findstr /i /c:"Current Codec:" /c:"LHDC quality mode" /c:"LHDC transmission bitrate" lhdc_bluetooth_dump.txt
+~~~
+
+Подробный обезличенный разбор можно воспроизвести инструментом [tools/inspect_bt_dump.py](../tools/inspect_bt_dump.py). Необработанный пользовательский dump не включён в публичный репозиторий: он содержит Bluetooth-адреса, имя устройства и BTSnoop payload.
+
+### BTSnoop summary
+
+В dump присутствует BTSNOOP_LOG_SUMMARY: base64 payload декодируется в 247193 bytes; zlib stream начинается со смещения 9; распакованный размер — 262133 bytes. SHA-256 распакованного payload: ee5329c1453c6d44190e8944ac0b91e8b24b96b85fe65c4332344a87c9f54273. Его внутренний бинарный schema не восстановлен, поэтому это только описание compression envelope и hash, а не анализ HCI packets.

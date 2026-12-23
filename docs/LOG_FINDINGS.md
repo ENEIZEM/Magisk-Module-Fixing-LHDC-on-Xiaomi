@@ -191,3 +191,55 @@ Not proven:
 The current captures do not record, at the same instant, the native setter arguments and return values, the valid encoder handle, and the result of `lhdcv5BT_get_bitrate` when the active codec event reports `0x8003`. The native call graph from `A2dpNativeInterface` through `A2DP_VendorAdjustCodecLhdcV5` to the encoder API is also not fully established. The exact branch that selects `LOW3` therefore remains unknown.
 
 See the [native library map](NATIVE_LIBRARY_MAP.md).
+
+## Update 2026-12-23: new live Bluetooth dump
+
+A new dumpsys bluetooth_manager capture confirms both codecSpecific1 and the separate LHDC V5 encoder status:
+
+- Current Codec is LHDC V5 and playback is active.
+- Active mCodecSpecific1 = 32771 = 0x8003; config is 48 kHz / 24 bit / stereo; priority is 1000000.
+- A2DP LHDC V5 State reports LOW_256, transmission-bitrate field 256000, encoder queue length 0. In this dump, 256000 represents 256 kbit/s despite the field label “Kbps”.
+- A2DP history reports 0x8004 at 23:57:54.243 and 23:57:55.160, then 0x8003 from 23:59:00.873 through 23:59:48.491. This is a transition within one capture, not a combination of unrelated files.
+- For this tested firmware at 48 kHz, the new live capture directly correlates active 0x8003 with LOW_256 / 256 kbit/s. Earlier separate captures correlate 0x8004 with LOW_320 / 320 kbit/s. Do not generalize this mapping to other encoder builds or sample rates without rechecking.
+
+An earlier logcat capture recorded QTI calling set_bitrate(LOW3) after a 900-kbit/s request, followed by active config 0x8003. The new dumpsys is a different session, so LOW3 → 0x8003 → LOW_256 / 256 kbit/s is a cross-capture correlation, not a single synchronized trace of every native call.
+
+### Additional counters in the new dump
+
+- PCM reads: 19720 expected / 19719 actual.
+- PCM bytes: 28396800 expected / 28395360 actual, a difference of 1440 bytes.
+- A2DP TxQueue flushed/dropped/dropouts = 0 / 0 / 0; underflow count = 1, underflow bytes = 1440.
+- The encoder packet counter reports expected/dropped = 0 / 2266. Its semantics are not established here; do not interpret 2266 as lost packets because the separate TxQueue dropped/dropouts counters are zero.
+- The global A2dpOffloadEnabled=true flag does not prove that LHDC V5 itself uses hardware offload.
+
+### Library hashes and the failed maps command
+
+The user obtained PID 19024 and these SHA-256 values:
+
+| Runtime file | SHA-256 |
+|---|---|
+| /system_ext/lib64/libbluetooth_qti.so | 6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14 |
+| /system/lib64/liblhdcv5BT_enc.so | e363775536dbc8835e119dd64d3307fc88864ae4b84314169f774ce21817f1ab |
+| /system/lib64/liblhdcv5.so | 63de1d0f3a1ed2dd74c70ba499871d1f6ec6514af4b875b0ef6e9d6cfcd72606 |
+
+These hashes match the previously analyzed device metadata / ELF copies. The maps command returned /proc//maps because the PID variable was empty inside the command passed through su -c. The PID had been obtained separately; this is a command-form issue, not evidence that the libraries are absent from the process.
+
+From Windows CMD, use two steps: obtain the PID, then insert that literal value into the second command:
+
+~~~bat
+adb shell su -c "pidof com.android.bluetooth"
+adb shell su -c "grep -E 'libbluetooth_qti|liblhdcv5BT_enc|liblhdcv5.so' /proc/19024/maps"
+~~~
+
+Refresh the PID if the Bluetooth process restarts. To capture the codec status only:
+
+~~~bat
+adb shell dumpsys bluetooth_manager > lhdc_bluetooth_dump.txt
+findstr /i /c:"Current Codec:" /c:"LHDC quality mode" /c:"LHDC transmission bitrate" lhdc_bluetooth_dump.txt
+~~~
+
+The sanitized analysis is reproducible with [tools/inspect_bt_dump.py](../tools/inspect_bt_dump.py). The original user dump is not committed because it contains Bluetooth addresses, a device name and a BTSnoop payload.
+
+### BTSnoop summary
+
+The dump contains BTSNOOP_LOG_SUMMARY. Its base64 payload decodes to 247193 bytes; a zlib stream starts at offset 9; decompressed size is 262133 bytes. SHA-256 of the decompressed payload: ee5329c1453c6d44190e8944ac0b91e8b24b96b85fe65c4332344a87c9f54273. The internal binary schema has not been recovered, so this is only compression-envelope/hash metadata, not HCI packet analysis.

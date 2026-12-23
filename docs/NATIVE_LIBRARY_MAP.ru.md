@@ -159,3 +159,23 @@ LSPosed runtime records показывают:
 - [Отчёт Settings/Smali/ARSC и mapping](RESEARCH.ru.md)
 - [Runtime-диагностика LSPosed](LSPOSED_RUNTIME_DIAGNOSTICS.ru.md)
 - Основные Magisk и LSPosed исходники: [Magisk-Module-Fixing-LHDC-on-Xiaomi](https://github.com/ENEIZEM/Magisk-Module-Fixing-LHDC-on-Xiaomi)
+
+## Дополнительные результаты статического анализа QTI ELF (build-specific, предварительные)
+
+Исследованный ARM64 QTI ELF с device SHA-256 6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14 содержит строки encoder API и использует динамическое разрешение V5 функций через dlopen/dlsym. Поэтому отсутствие обычной статической PLT relocation для lhdcv5BT_* не означает, что QTI не вызывает encoder; PLT-only наблюдение этих символов может пропустить вызовы.
+
+Предварительная ручная разметка ARM64 кода выявила следующие кандидаты в таблице function pointers QTI (смещения относительно базы соответствующей таблицы, не файловые offsets):
+
+| Offset | Предполагаемый API |
+|---:|---|
+| +0x2D0 | lhdcv5BT_get_bitrate |
+| +0x2D8 | lhdcv5BT_set_bitrate |
+| +0x2E0 | lhdcv5BT_set_max_bitrate |
+| +0x2E8 | lhdcv5BT_set_min_bitrate |
+| +0x300 | lhdcv5BT_init_encoder |
+
+В исследованной последовательности настройки encoder выглядят как передача target при init, затем установка max/min и повторная установка target. Также отмечены кандидаты на offsets полей конфигурации +0x1C (target), +0x24 (max) и +0x28 (min). В отдельной глобальной структуре предварительно выделены кандидаты +0x274 (target), +0x27C и +0x280 (другие bitrate indices), +0x258 (encoder state). Call site getter находится в районе ELF VA 0x493620–0x493760 и связан с диагностическим format string “LHDC transmission bitrate (Kbps) : %d”.
+
+**Все перечисленные offsets — предварительные результаты ручного статического disassembly конкретного ELF, а не подтверждённые ABI/source declarations и не runtime hook results.** Они зависят от точного QTI build, не должны применяться как patch offsets и требуют повторной проверки по SHA-256, function boundaries, data-flow и runtime call arguments. ELF VA, file offset и runtime address — разные величины; runtime address также зависит от load bias/ASLR.
+
+Для воспроизведения section/symbol/string/relocation анализа используется [tools/inspect_elf.py](../tools/inspect_elf.py); инструкции AArch64 исследуются внешним llvm-objdump. Эти инструменты не изменяют бинарники.

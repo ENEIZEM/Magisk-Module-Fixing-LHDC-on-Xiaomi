@@ -84,3 +84,7 @@ Magisk получает метаданные из [update.json](update.json). В
 ## Исследование native-цепочки и битрейта
 
 Подробный [отчёт об исследовании native-битрейта](docs/NATIVE_BITRATE_INVESTIGATION.ru.md) описывает анализ Settings.apk, Smali/resources и расхождение max/target encoder bitrate. Дополнительные материалы: [карта Bluetooth-библиотек](docs/NATIVE_LIBRARY_MAP.ru.md) и [выводы по логам, условия сбора и команды ADB](docs/LOG_FINDINGS.ru.md).
+
+### Обновление диагностики 23.12.2026
+
+Новый live dumpsys подтверждает активный LHDC V5 LOW_256 / 256 kbit/s при codecSpecific1=0x8003 (48 kHz / 24 bit / stereo). Ранее отдельные captures связывали 0x8004 с LOW_320 / 320 kbit/s. Запрошенные 900 kbit/s по-прежнему не достигнуты; Java mapping исправлен, проблема остаётся ниже Java/JNI boundary. Сырые Bluetooth dumps не публикуются. См. [обновлённые выводы](docs/LOG_FINDINGS.ru.md), [native investigation](docs/NATIVE_BITRATE_INVESTIGATION.ru.md) и [read-only tools](tools/README.md).

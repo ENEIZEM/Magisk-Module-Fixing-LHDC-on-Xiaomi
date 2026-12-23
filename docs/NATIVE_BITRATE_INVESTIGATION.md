@@ -67,3 +67,19 @@ The available evidence does not yet establish:
 - the relationship between target/max/min setters, ABR adjustment and `lhdcv5BT_get_bitrate` readback.
 
 The exported V5 encoder functions and QTI string references identify the relevant native interfaces, but do not reveal the full call graph or runtime arguments. The detailed [native library map](NATIVE_LIBRARY_MAP.md) and [log analysis](LOG_FINDINGS.md) document the available evidence.
+
+## 10. Clarification from the new live dump and numeric bitrate (2026-12-23)
+
+The new Bluetooth dump confirms, for this firmware at 48 kHz:
+- active codecSpecific1 is 0x8003;
+- LHDC V5 quality mode is LOW_256;
+- the transmission-bitrate field is 256000, representing 256 kbit/s in this output;
+- Config is 48000 / 24 / stereo and playback is active.
+
+The history in this dump shows a transition from 0x8004 at 23:57:54.243/23:57:55.160 to 0x8003 at 23:59:00.873 and later. Earlier independent captures with 0x8004 reported LOW_320 / 320 kbit/s. Combined with the earlier QTI logcat where the target setter received LOW3 for a 900-kbit/s request, this establishes a cross-capture correlation LOW3 → 0x8003 → LOW_256 / 256 kbit/s and LOW4 → 0x8004 → LOW_320 / 320 kbit/s. The earlier “numeric mapping unknown” note is therefore refined for the tested 48-kHz runtime, but this mapping is not claimed to be universal across builds/sample rates.
+
+The new dump separately reports TxQueue flushed/dropped/dropouts = 0/0/0, underflow = 1 and 1440 underflow bytes; PCM read bytes differ by 1440. Do not interpret encoder Packet counts expected/dropped = 0/2266 as 2266 lost packets: its semantics are not established and it differs from the separate TxQueue drop counters.
+
+The user's SHA-256 values for three runtime libraries and the PID are recorded in [LOG_FINDINGS](LOG_FINDINGS.md). The maps failure is explained by an empty PID variable in the Windows CMD → su -c command; see the corrected two-step example in the log report.
+
+Reproducible read-only analysis uses [tools/inspect_bt_dump.py](../tools/inspect_bt_dump.py); ELF metadata/disassembly uses [tools/inspect_elf.py](../tools/inspect_elf.py) and llvm-objdump. The raw Bluetooth dump and proprietary ELF binaries were not added to the repository.

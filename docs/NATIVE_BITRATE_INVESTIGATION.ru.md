@@ -309,3 +309,19 @@ adb pull /data/local/tmp/liblhdcv5.so liblhdcv5_device.so
 - [Общие технические выводы](RESEARCH.ru.md).
 - В `classes2.dex` исследованы Smali-классы `BluetoothLHDCAudioQualityPreferenceController` и `BluetoothA2dpConfigStore` системного `Settings.apk`.
 - Публичный ориентир Savitech/AOSP V5 encoder source изучался только как сравнительный reference; он не доказывает полное совпадение с proprietary Qualcomm build. При расхождении приоритет имеют точный runtime binary и logs этого устройства.
+
+## 10. Уточнение по новому live dump и числовому bitrate (23.12.2026)
+
+Новый Bluetooth dump подтверждает, что для этой прошивки при 48 kHz:
+- active codecSpecific1 0x8003;
+- LHDC V5 quality mode LOW_256;
+- transmission-bitrate field 256000, что в этом выводе соответствует 256 kbit/s;
+- Config 48000 / 24 / stereo, playback active.
+
+История одного dump показывает переход от 0x8004 в 23:57:54.243/23:57:55.160 к 0x8003 в 23:59:00.873 и далее. Старые независимые captures с 0x8004 сообщали LOW_320 / 320 kbit/s. В сочетании со старым QTI logcat, где при 900-kbit/s request target setter получал LOW3, это даёт capture-to-capture соответствие LOW3 → 0x8003 → LOW_256 / 256 kbit/s и LOW4 → 0x8004 → LOW_320 / 320 kbit/s. Ранее в этом документе числовая привязка LOW3/LOW4 обозначалась неизвестной; теперь она уточнена для проверенного 48-kHz runtime, но не считается универсальной для иных build/sample rate.
+
+Новый dump отдельно показывает TxQueue flushed/dropped/dropouts = 0/0/0, underflow = 1 и 1440 underflow bytes; PCM read bytes отличаются на 1440. Счётчик encoder Packet counts expected/dropped = 0/2266 не интерпретировать как 2266 потерянных пакетов: его семантика не установлена и он не совпадает с отдельными TxQueue drop counters.
+
+Пользовательские SHA-256 трёх runtime-библиотек и PID записаны в [LOG_FINDINGS](LOG_FINDINGS.ru.md). Ошибка чтения maps объясняется пустой переменной PID в Windows CMD → su -c command; см. исправленный двухшаговый пример в отчёте логов.
+
+Повторяемый read-only анализ выполняется через [tools/inspect_bt_dump.py](../tools/inspect_bt_dump.py); ELF metadata/disassembly — через [tools/inspect_elf.py](../tools/inspect_elf.py) и llvm-objdump. Исходный Bluetooth dump и proprietary binaries в репозиторий не добавлялись.
