@@ -38,7 +38,7 @@
 
 Модуль включается вручную в LSPosed Manager. Основной Magisk-установщик не устанавливает APK и не редактирует приватные данные LSPosed Manager.
 
-## Runtime-проверка — 22.12.2026
+## Runtime-проверка
 
 APK `0.3.0-diagnostics` установлен и проверен на целевом телефоне.
 
@@ -64,7 +64,3 @@ APK `0.3.0-diagnostics` установлен и проверен на целев
 - Для отката отключи модуль в LSPosed Manager и принудительно останови Settings/Bluetooth либо перезагрузи телефон.
 
 Это диагностическая debug-сборка, а не стабильный публичный релиз. Будущий APK с другой debug-подписью может потребовать удаления предыдущей тестовой версии перед установкой.
-
-## Native follow-up — 23.12.2026
-
-Новый passive capture подтвердил, что запрос 900 кбит/с проходит Java/JNI boundary как **0x8007**, но QTI выставляет encoder maximum как **LHDCV5_QUALITY_HIGH** и одновременно задаёт текущую цель **LHDCV5_QUALITY_LOW3**. Следующее active codec событие остаётся **codecSpecific1=0x8003**. Следовательно, Java-маппинг исправлен, но фактическое переключение native encoder ещё не достигнуто. Следующий участок: **A2DP_VendorAdjustCodecLhdcV5 / A2dpLhdcToHalConfig** и вызовы V5 encoder API. См. [подробный native bitrate report](../docs/NATIVE_BITRATE_INVESTIGATION.ru.md).
