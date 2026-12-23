@@ -132,11 +132,13 @@ The reverse/current-row hook is not installed on the actual Settings controller,
 
 The add-on remains separate from the base Magisk installer. It does not modify the LSPosed Manager database or silently install/activate itself.
 
-## Why no forced-bitrate service is included
+## Native encoder status
 
-The encoder library exposes bitrate-related functions, but the setter requires a live encoder handle. Its lifecycle and the correct call path in this vendor build have not been verified. Guessing a handle or patching a configuration field could break Bluetooth or desynchronize the phone and headset.
+In the passive diagnostic capture, the peer advertises a 64–1000 Kbps range. For a 900-kbit/s request, QTI reports `final quality mode=HIGH (900 Kbps)` and calls `lhdcv5BT_set_max_bitrate(LHDCV5_QUALITY_HIGH)`, but calls `lhdcv5BT_set_bitrate(LHDCV5_QUALITY_LOW3)` for the current target. The next active Android Bluetooth event still reports `codecSpecific1=0x8003`. The maximum limit and current encoder target are separate parameters; the numeric Kbps value of `LOW3` has not been established for this build.
 
-The current module therefore does not force a bitrate or change Bluetooth offload properties. A separate, temporary test of `persist.bluetooth.a2dp_offload.disabled` broke audio routing and did not improve LHDC bitrate; do not apply that property as an LHDC fix.
+The `com.android.bluetooth` process loads `/system/lib64/liblhdcv5BT_enc.so` and `/system/lib64/liblhdcv5.so`. SHA-256 values of all four ELF files in `lhdc-analysis/` match the corresponding values in `lhdc-v5-diag/device.txt`. The libraries expose separate APIs for maximum/minimum/target bitrate, current bitrate retrieval and ABR adjustment.
+
+Exports alone do not reveal caller-side logic, arguments or encoder-handle lifetime. The current implementation therefore does not force an encoder target. A real operating mode must be established by correlating the native target, bitrate readback, active codec callback and media stream.
 
 ## Useful diagnostics
 
@@ -174,11 +176,3 @@ For another device or ROM, re-identify the Bluetooth libraries, source hashes, a
 - [LHDC V5 encoder and quality-index reference](https://github.com/WillyBilly06/LHDC-V5-Encoder)
 - [Android 13 A2DP Developer-options controller](https://android.googlesource.com/platform/packages/apps/Settings/+/refs/heads/android13-release/src/com/android/settings/development/AbstractBluetoothA2dpPreferenceController.java)
 - [Android BluetoothA2dp API](https://android.googlesource.com/platform/packages/modules/Bluetooth/+/refs/tags/android-13.0.0_r1/framework/java/android/bluetooth/BluetoothA2dp.java)
-
-## Update — native encoder findings (2026-12-23)
-
-The passive capture in ENEIZEM/lhdc/lhdc-v5-diag reports peer maximum 1000 Kbps and minimum 64 Kbps. When 900 Kbps is selected, QTI logs final quality HIGH (900 Kbps), calls the encoder max setter with LHDCV5_QUALITY_HIGH, but calls the target setter with LHDCV5_QUALITY_LOW3. The next active codec event still reports codecSpecific1=0x8003. Thus the maximum cap and current encoder target are separate values; the numeric Kbps mapping of LOW3 is not yet established for this build.
-
-The runtime maps for com.android.bluetooth include /system/lib64/liblhdcv5BT_enc.so and /system/lib64/liblhdcv5.so. SHA-256 was recomputed from all four ELF binaries in `lhdc-analysis/` and matches the corresponding device hashes recorded in `lhdc-v5-diag/device.txt`. The current research copies are therefore byte-identical to the files referenced by that diagnostic capture. ELF virtual addresses still must not be treated as file offsets or absolute runtime addresses; verify load bias and ASLR before native hooks or patches.
-
-See the [native bitrate investigation](NATIVE_BITRATE_INVESTIGATION.md), [native library map](NATIVE_LIBRARY_MAP.md) and [log findings](LOG_FINDINGS.md) for the library inventory, Settings Smali/resources, capture provenance, reproducible ADB/CMD commands and next steps.
