@@ -80,7 +80,7 @@ Qualcomm QTI Bluetooth-библиотека отклоняла имя проду
 
 #### Результаты чтения resources.arsc
 
-Файл resources.arsc был успешно прочитан стандартным **Arsc Editor** в MT Manager (не Arsc Editor+). Arsc Editor+ при открытии этой таблицы ресурсов выдал “No a dex or arsc project”; для просмотра ресурсов APK подходит обычный Arsc Editor.
+Файл resources.arsc был успешно прочитан стандартным **ARSC Editor** в MT Manager (не ARSC Editor+). Arsc Editor+ при открытии этой таблицы ресурсов выдал “No a dex or arsc project”; для просмотра ресурсов APK подходит обычный Arsc Editor.
 
 | ID ресурса | Ресурс | Извлечённые значения |
 |---|---|---|
