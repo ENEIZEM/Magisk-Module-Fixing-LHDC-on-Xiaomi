@@ -52,7 +52,7 @@ The passive diagnostic capture in ENEIZEM/lhdc/lhdc-v5-diag shows:
 - The encoder target setter is called with LHDCV5_QUALITY_LOW3.
 - The following active codec event still reports codecSpecific1=0x8003.
 
-This separates maximum allowed bitrate from current target bitrate. The exact Kbps meaning of LOW3 has not yet been proven for this device build. Do not equate it with a fixed numeric rate based only on the enum name.
+This separates maximum allowed bitrate from current target bitrate. The exact Kbps meaning of LOW3 has not yet been established for this device build; the enum label alone does not provide a numeric rate.
 
 Older test files show separate active outcomes: after900_bluetooth.txt reports LOW_256 / 256000, while negotiate900_bluetooth.txt and 900reboot_bluetooth.txt report LOW_320 / 320000. These are separate captures and must not be conflated.
 
