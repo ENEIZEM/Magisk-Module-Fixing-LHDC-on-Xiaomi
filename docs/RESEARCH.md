@@ -136,7 +136,7 @@ The add-on remains separate from the base Magisk installer. It does not modify t
 
 In the passive diagnostic capture, the peer advertises a 64–1000 Kbps range. For a 900-kbit/s request, QTI reports `final quality mode=HIGH (900 Kbps)` and calls `lhdcv5BT_set_max_bitrate(LHDCV5_QUALITY_HIGH)`, but calls `lhdcv5BT_set_bitrate(LHDCV5_QUALITY_LOW3)` for the current target. The next active Android Bluetooth event still reports `codecSpecific1=0x8003`. The maximum limit and current encoder target are separate parameters; the numeric Kbps value of `LOW3` has not been established for this build.
 
-The `com.android.bluetooth` process loads `/system/lib64/liblhdcv5BT_enc.so` and `/system/lib64/liblhdcv5.so`. SHA-256 values of all four ELF files in `lhdc-analysis/` match the corresponding values in `lhdc-v5-diag/device.txt`. The libraries expose separate APIs for maximum/minimum/target bitrate, current bitrate retrieval and ABR adjustment.
+The `com.android.bluetooth` process loads `/system/lib64/liblhdcv5BT_enc.so` and `/system/lib64/liblhdcv5.so`. SHA-256 values of all four ELF files in the analyzed ELF copies match the corresponding values in the diagnostic device metadata. The libraries expose separate APIs for maximum/minimum/target bitrate, current bitrate retrieval and ABR adjustment.
 
 Exports alone do not reveal caller-side logic, arguments or encoder-handle lifetime. The current implementation therefore does not force an encoder target. A real operating mode must be established by correlating the native target, bitrate readback, active codec callback and media stream.
 
