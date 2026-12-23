@@ -94,8 +94,10 @@ Runtime-ограничение: хук чтения текущей строки 
 | lhdc-bins/qti_audio_2_1.so | /system_ext/lib64/vendor.qti.hardware.bluetooth_audio@2.1.so | Сгенерированные HIDL proxy/stub/interface wrappers для QTI Bluetooth Audio Provider. | Транспорт интерфейса, не реализация bitrate algorithm. Низкий приоритет. |
 | lhdc-bins/qti_audio_2_0.so | /system_ext/lib64/vendor.qti.hardware.bluetooth_audio@2.0.so | Более старая HIDL версия provider/port/factory wrappers. | Транспорт/совместимость, не сам LHDC V5 encoder. Низкий приоритет. |
 | lhdc-bins/qualcomm_audio_1_0.so | /system_ext/lib64/com.qualcomm.qti.bluetooth_audio@1.0.so | Legacy Qualcomm Bluetooth Audio interface wrappers. | Не найдена как точка управления целевым битрейтом. Низкий приоритет. |
-| qti64_patched.so | Копия /system_ext/lib64/libbluetooth_qti.so | Основной Qualcomm QTI Bluetooth stack с уже применённым whitelist-патчем для sweet. | **Высокий приоритет для исследования native-конвертации.** Содержит строки/функции, относящиеся к LHDC V5 A2DP config, quality adjustment и вызовам V5 encoder API. |
-| qti32_patched.so | Копия ARM32 /system_ext/lib/libbluetooth_qti.so | 32-битная версия QTI stack с тем же whitelist fix. | Для текущего 64-битного runtime-процесса вторична; нужна для совместимости ABI, если 32-bit путь реально используется. |
+| libbluetooth_qti.so (корень репозитория lhdc) | Offline stock copy; runtime path на устройстве: /system_ext/lib64/libbluetooth_qti.so | 64-битный исходный QTI Bluetooth stack без whitelist-патча. | Базовый образ для diff: отличается от qti64_patched.so только 4 байтами в точке whitelist-патча 0x48E228. |
+| libbluetooth_qti2.so (корень репозитория lhdc) | Offline stock copy; 32-bit runtime path: /system_ext/lib/libbluetooth_qti.so | 32-битный исходный QTI Bluetooth stack без whitelist-патча. | Базовый образ для diff: отличается от qti32_patched.so только 6 байтами в точке whitelist-патча 0x2EB9C2. |
+| qti64_patched.so | Offline patched copy; runtime path на устройстве: /system_ext/lib64/libbluetooth_qti.so | 64-битный QTI Bluetooth stack с применённым whitelist-патчем для sweet. | **Высокий приоритет для исследования native-конвертации.** Содержит строки/функции, относящиеся к LHDC V5 A2DP config, quality adjustment и вызовам V5 encoder API. |
+| qti32_patched.so | Offline patched copy; 32-bit runtime path: /system_ext/lib/libbluetooth_qti.so | 32-битная версия QTI stack с тем же whitelist fix. | Для текущего 64-битного runtime-процесса вторична; нужна для совместимости ABI, если 32-bit путь реально используется. |
 | bluetooth32.so, bluetooth64.so | Точные runtime-пути не установлены | Небольшие ELF stub/framework helper binaries. Имеют строки-зависимости Android Bluetooth audio/HCI interfaces; изученные таблицы не показали полезных LHDC bitrate exports. | Не приоритетны. Не следует приписывать им логику энкодера без дополнительной проверки. |
 
 #### libbluetooth_qti.so: главный caller-side кандидат
@@ -150,11 +152,11 @@ Runtime-ограничение: хук чтения текущей строки 
 - /system/lib64/liblhdc.so;
 - /system/lib64/liblhdcBT_enc.so.
 
-Отдельно ранее в maps процесса HCI service был виден /vendor/lib64/hw/android.hardware.bluetooth@1.0-impl-qti.so.
+Отдельно ранее в maps процесса HCI service был виден /vendor/lib64/hw/android.hardware.bluetooth@1.0-impl-qti.so. В более раннем maps-capture также встречались интерфейсные библиотеки /system/lib64/vendor.qti.hardware.bluetooth.audio-V1-ndk.so, /system/lib64/android.hardware.bluetooth.audio-V2-ndk.so и Android HIDL API /system/lib64/android.hardware.bluetooth@1.0.so и @1.1.so. Это generated framework/interface wrappers, а не реализация LHDC encoder.
 
-### 5.2. SHA-256 оригиналов на устройстве
+### 5.2. SHA-256 файлов, зафиксированных на устройстве
 
-Эти SHA-256 записаны в lhdc-v5-diag/device.txt диагностическим сборщиком:
+Эти SHA-256 записаны в lhdc-v5-diag/device.txt диагностическим сборщиком. Это хэши фактических файлов по runtime-путям на момент capture; libbluetooth_qti.so здесь уже является активной patched overlay-версией:
 
 | Runtime-файл | SHA-256 устройства |
 |---|---|
