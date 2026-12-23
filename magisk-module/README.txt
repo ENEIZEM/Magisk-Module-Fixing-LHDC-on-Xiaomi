@@ -30,3 +30,6 @@ Disable this module in Magisk and reboot. All changes are systemless overlays. K
 
 LICENSE
 The project license applies to original project files only. Qualcomm/Xiaomi vendor libraries remain third-party proprietary components and are not redistributed in this ZIP.
+
+Native bitrate investigation update (2026-12-23):
+The passive diagnostic capture reports peer max=1000 Kbps / min=64 Kbps. At a 900-kbit/s request, QTI logs final quality HIGH (900 Kbps), sets encoder max to LHDCV5_QUALITY_HIGH, but sets the encoder target to LHDCV5_QUALITY_LOW3; the next active codec event remains codecSpecific1=0x8003. This is a downstream native configuration/encoder issue, not a remaining Java row-index mapping issue. Full library inventory, binary hashes, Settings DEX/ARSC findings, log provenance and next steps: https://github.com/ENEIZEM/Magisk-Module-Fixing-LHDC-on-Xiaomi/blob/main/docs/NATIVE_BITRATE_INVESTIGATION.md
