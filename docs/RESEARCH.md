@@ -69,7 +69,7 @@ The following mapping is used to interpret `codecSpecific1`. The active encoder 
 
 ### OEM Settings implementation
 
-The supplied system APK at `/system_ext/priv-app/Settings/Settings.apk` has SHA-256 `74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1`. In MT Manager, the APK was opened with **DEX Editor** and `classes2.dex` Smali was inspected for `BluetoothLHDCAudioQualityPreferenceController` and `BluetoothA2dpConfigStore` (the two corresponding Smali files).
+The supplied system APK at `/system_ext/priv-app/Settings/Settings.apk` has SHA-256 `74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1`. In MT Manager, the APK was opened with **DEX Editor+** and `classes2.dex` Smali was inspected for `BluetoothLHDCAudioQualityPreferenceController` and `BluetoothA2dpConfigStore` (the two corresponding Smali files).
 
 The decoded controller confirms the source of the observed 900-kbit/s mismatch:
 
@@ -80,7 +80,7 @@ The decoded controller confirms the source of the observed 900-kbit/s mismatch:
 
 #### resources.arsc results
 
-The APK's resources.arsc was successfully inspected with MT Manager's standard Arsc Editor. Arsc Editor+ returned “No a dex or arsc project” when opened on this APK resource table; the standard Arsc Editor is the correct mode for this inspection.
+The APK's resources.arsc was successfully inspected with MT Manager's standard **Arsc Editor** (not Arsc Editor+). Arsc Editor+ returned “No a dex or arsc project” when opened on this APK resource table; the standard Arsc Editor is the correct mode for this inspection.
 
 | Resource ID | Resource | Extracted values |
 |---|---|---|
@@ -179,6 +179,6 @@ For another device or ROM, re-identify the Bluetooth libraries, source hashes, a
 
 The passive capture in ENEIZEM/lhdc/lhdc-v5-diag reports peer maximum 1000 Kbps and minimum 64 Kbps. When 900 Kbps is selected, QTI logs final quality HIGH (900 Kbps), calls the encoder max setter with LHDCV5_QUALITY_HIGH, but calls the target setter with LHDCV5_QUALITY_LOW3. The next active codec event still reports codecSpecific1=0x8003. Thus the maximum cap and current encoder target are separate values; the numeric Kbps mapping of LOW3 is not yet established for this build.
 
-The runtime maps for com.android.bluetooth include /system/lib64/liblhdcv5BT_enc.so and /system/lib64/liblhdcv5.so. The corresponding files in lhdc-analysis are research samples and their SHA-256 hashes differ from the device originals recorded in device.txt. Extract the exact device binaries and verify their hashes before native patching or hooking.
+The runtime maps for com.android.bluetooth include /system/lib64/liblhdcv5BT_enc.so and /system/lib64/liblhdcv5.so. SHA-256 was recomputed from all four ELF binaries in `lhdc-analysis/` and matches the corresponding device hashes recorded in `lhdc-v5-diag/device.txt`. The current research copies are therefore byte-identical to the files referenced by that diagnostic capture. ELF virtual addresses still must not be treated as file offsets or absolute runtime addresses; verify load bias and ASLR before native hooks or patches.
 
-See the [native bitrate investigation](NATIVE_BITRATE_INVESTIGATION.md) for the full library inventory, Settings Smali/resources investigation, log provenance, ADB/CMD commands and next steps.
+See the [native bitrate investigation](NATIVE_BITRATE_INVESTIGATION.md), [native library map](NATIVE_LIBRARY_MAP.md) and [log findings](LOG_FINDINGS.md) for the library inventory, Settings Smali/resources, capture provenance, reproducible ADB/CMD commands and next steps.
