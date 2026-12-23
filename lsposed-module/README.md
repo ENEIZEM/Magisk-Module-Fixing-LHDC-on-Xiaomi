@@ -9,7 +9,7 @@ A separate Android APK module for the tested Redmi Note 12 Pro 4G build. It is n
 - Redmi Note 12 Pro 4G, model `2209116AG`, codename `sweet`
 - Android 13 / SDK 33
 - HyperOS `V816.0.34.0.THGMIXM`
-- OPPO Enco X3s
+- headphones supporting LHDC V5 and up to 1 Mbps on this codec
 - LSPosed v2.2.3; legacy Xposed API 82
 
 The module checks the target build before enabling its hooks. Its recommended LSPosed scope includes both `com.android.settings` and `com.android.bluetooth`.
