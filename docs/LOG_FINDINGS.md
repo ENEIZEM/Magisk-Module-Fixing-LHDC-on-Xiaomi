@@ -4,26 +4,26 @@
 
 ## Sources and capture conditions
 
-Research artifacts are stored in the private repository [ENEIZEM/lhdc](https://github.com/ENEIZEM/lhdc).
+The following findings summarize Bluetooth dumpsys, logcat, process maps and LSPosed runtime diagnostics captured on the tested configuration.
 
 ### Passive diagnostic capture
 
-The `lhdc-v5-diag/` directory contains a passive diagnostic capture produced by the diagnostic Magisk module:
+The passive diagnostic capture contains:
 
 | File | Contents |
 |---|---|
 | `device.txt` | Device configuration, capture start time and SHA-256 hashes of system libraries |
-| `maps.log` | Timed `/proc/<PID>/maps` snapshots for `com.android.bluetooth` |
-| `logcat.txt` | Android logcat recorded during the Bluetooth session |
+| Process maps | `/proc/<PID>/maps` snapshots for `com.android.bluetooth` |
+| Logcat | Android logcat recorded during the Bluetooth session |
 | `modules_2026-12-23T21_59_43.29838.log` | LSPosed Framework and diagnostic hook records |
-| `status.txt` | Capture stop time |
+| Capture status | Capture stop time |
 | `logcat.pid`, `monitor.pid`, `STOP` | Diagnostic collector service files |
 
 `device.txt` records `started=2026-12-23 21:59:41`. `status.txt` records `stopped=2026-12-23 22:09:04`. This is approximately 9 minutes and 23 seconds of one passive diagnostic session.
 
 `maps.log` has snapshots at `22:04:09` and `22:04:11`. Between them, four LHDC libraries appeared in the Bluetooth process memory; see the [native library map](NATIVE_LIBRARY_MAP.md). This is an observation from timestamps in the file, not an assumed fixed delay after a button press.
 
-`modules_...log` contains LSPosed entries for `com.android.settings` and `com.android.bluetooth`. They show diagnostic hooks and actual request parameters.
+The LSPosed log contains entries for `com.android.settings` and `com.android.bluetooth`. They show diagnostic hooks and actual request parameters.
 
 The collector source code is not stored in this directory. Therefore, this report does not attribute an unverified shell command to the automatic collector. Reproducible manual commands are listed separately below.
 
@@ -86,7 +86,7 @@ Do not publish Bluetooth MAC addresses, raw btsnoop captures containing device i
 
 ## Findings from earlier bitrate captures
 
-The root-level files in `ENEIZEM/lhdc` belong to separate tests. They must not be combined into one continuous session:
+Earlier Bluetooth and logcat captures belong to separate tests. They must not be combined into one continuous session:
 
 | Artifact | Observation |
 |---|---|
@@ -114,7 +114,7 @@ The peer-reported 1000-Kbps maximum means that the peer capability advertised in
 
 ### Maximum target vs current encoder target
 
-The new `lhdc-v5-diag/logcat.txt` shows two separate encoder states:
+The passive diagnostic logcat shows two separate encoder states:
 
 | Device log time | QTI quality mode | `set_max_bitrate` | `set_bitrate` | Context |
 |---|---|---|---|---|
@@ -129,7 +129,7 @@ This is the key diagnostic fact: a `HIGH` maximum cap does not mean the current 
 
 ### Dynamic loading of encoder libraries
 
-In `maps.log`:
+In the process-map capture:
 
 - `22:04:09`: PID `25659` maps `libbluetooth_qti.so`, JNI and QTI Bluetooth Audio interface libraries; separate `liblhdc*` files are not yet visible.
 - `22:04:11`: the same PID maps `/system/lib64/liblhdcv5.so`, `/system/lib64/liblhdcv5BT_enc.so`, `/system/lib64/liblhdc.so` and `/system/lib64/liblhdcBT_enc.so`.
@@ -153,11 +153,11 @@ The same `logcat.txt` repeatedly reports around `22:04:16`:
 
 `is_support_lhdc5: can not support lhdc 5.0`
 
-At the same time, `device.txt` records the ARM64 QTI library SHA-256 as `6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14`, matching the patched binary. Treat this as a separate discrepancy: locate the function that emits the message and determine whether it is the same predicate changed by the whitelist patch. Do not conclude that the known patch failed to load, and do not assume the message must be related to bitrate selection.
+The device metadata records the ARM64 QTI library SHA-256 as `6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14`, matching the patched binary. Treat this as a separate discrepancy: locate the function that emits the message and determine whether it is the same predicate changed by the whitelist patch. Do not conclude that the known patch failed to load, and do not assume the message must be related to bitrate selection.
 
 ### Repeated LSPosed mapping runtime test
 
-`modules_2026-12-23T21_59_43.29838.log` contains:
+The LSPosed runtime log contains:
 
 - around `22:05:08`: Auto maps to `0x8009`; active state remains `0x8003`;
 - around `22:06:12`: selecting 900 maps `0x8003 -> 0x8007`; the value passes through `BluetoothA2dp`, `A2dpService`, `A2dpCodecConfig` and `A2dpNativeInterface`; the native-interface wrapper returns `true`;
