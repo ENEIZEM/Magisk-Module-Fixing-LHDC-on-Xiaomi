@@ -6,16 +6,16 @@
 
 Исследовательские артефакты находятся в приватном репозитории [ENEIZEM/lhdc](https://github.com/ENEIZEM/lhdc).
 
-### Пассивный диагностический снимок 23.12.2026
+### Пассивный диагностический набор
 
-Каталог `lhdc-v5-diag/` содержит результат passive diagnostic capture, сформированного диагностическим Magisk-модулем:
+Каталог `lhdc-v5-diag/` содержит результат passive diagnostic capture, сформированного диагностическим модулем сбора логов:
 
 | Файл | Содержимое |
 |---|---|
 | `device.txt` | Конфигурация устройства, время старта и SHA-256 системных библиотек |
-| `maps.log` | Временные снимки `/proc/<PID>/maps` процесса `com.android.bluetooth` |
+| `maps.log` | Снимки `/proc/<PID>/maps` процесса `com.android.bluetooth` |
 | `logcat.txt` | Android logcat, записанный во время Bluetooth-сессии |
-| `modules_2026-12-23T21_59_43.29838.log` | LSPosed Framework / hook logs; это не вывод `magisk --list modules` |
+| `modules_2026-12-23T21_59_43.29838.log` | LSPosed Framework и диагностические hook-записи |
 | `status.txt` | Время остановки сбора |
 | `logcat.pid`, `monitor.pid`, `STOP` | Служебные файлы диагностического сбора |
 
@@ -25,7 +25,7 @@
 
 В `modules_...log` есть LSPosed-записи для `com.android.settings` и `com.android.bluetooth`. Они показывают работу диагностических хуков и фактические параметры запроса.
 
-Исходный код самого collector-модуля в этом каталоге не хранится. Поэтому здесь не приписывается автоматическому сборщику команда, которую нельзя подтвердить по артефактам. Ниже отдельно приведены команды для воспроизводимой ручной проверки.
+Исходный код сборщика в этом репозитории не хранится; поэтому точный внутренний набор команд автоматического сбора не документирован. Ниже приведены команды для воспроизводимой ручной проверки.
 
 ### Команды для ручной проверки процесса и библиотек (Windows CMD)
 
@@ -112,7 +112,7 @@ adb pull /data/local/tmp/liblhdcv5BT_enc.so liblhdcv5BT_enc.so
 
 В `after900_logcat.txt` присутствует сообщение `LHDC not enabled in offload currently`, что согласуется с программным encoder-путём для этой проверки. Не делать вывод о LHDC offload только по общему полю `A2dpOffloadEnabled`.
 
-### Важное уточнение: max target и текущий target в новом capture
+### Maximum target и текущая цель encoder
 
 В новом `lhdc-v5-diag/logcat.txt` видны два разных состояния encoder:
 
@@ -125,9 +125,9 @@ adb pull /data/local/tmp/liblhdcv5BT_enc.so liblhdcv5BT_enc.so
 
 Это центральный диагностический факт: max cap `HIGH` не означает, что текущий target также установлен в `HIGH`. Для последующих конфигураций 900 QTI выбирает `HIGH (900 Kbps)` как quality/cap mode, но вызывает target setter с `LOW3`; active codec event после запроса всё ещё сообщает `codecSpecific1=0x8003`. Внутреннее числовое значение `LOW3` для этой версии firmware пока не установлено. Более ранний `LOW4` в строке 22:04:16 относится к первоначальному ABR-состоянию и не должен смешиваться с `LOW3` из последующих попыток 900.
 
-## Что показывает новый снимок 23.12.2026
+## Содержимое пассивного диагностического набора
 
-### 1. Динамическая загрузка encoder-библиотек
+### Динамическая загрузка encoder-библиотек
 
 В `maps.log`:
 
@@ -136,7 +136,7 @@ adb pull /data/local/tmp/liblhdcv5BT_enc.so liblhdcv5BT_enc.so
 
 Вывод: эти библиотеки динамически подгружаются во время Bluetooth codec session/инициализации. При поиске в `/proc/<PID>/maps` важно делать проверку после запуска Bluetooth-сессии, а не только сразу после старта процесса.
 
-### 2. Peer max/min и quality mode
+### Peer max/min и quality mode
 
 В `logcat.txt` около `22:04:16` видны строки:
 
@@ -147,7 +147,7 @@ adb pull /data/local/tmp/liblhdcv5BT_enc.so liblhdcv5BT_enc.so
 
 Это указывает на объявленный верхний предел peer в 1 Mbit/s и adaptive quality mode в данном участке negotiation. Peer-reported 1 Mbit/s cap не объясняет сам по себе возврат к `0x8003`.
 
-### 3. Противоречивое сообщение support/whitelist
+### Сообщение support/whitelist
 
 В том же `logcat.txt` около `22:04:16` повторяется:
 
@@ -155,7 +155,7 @@ adb pull /data/local/tmp/liblhdcv5BT_enc.so liblhdcv5BT_enc.so
 
 При этом `device.txt` подтверждает SHA-256 загруженной/ожидаемой ARM64 QTI-библиотеки `6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14`, совпадающий с пропатченным бинарником. Это нужно расследовать как отдельное расхождение: установить, какая функция печатает строку и совпадает ли её predicate с проверкой, исправленной whitelist-патчем. Не делать поспешный вывод, что известный patch не загружен, и не считать, что сообщение обязательно связано с выбранным bitrate.
 
-### 4. Повторный runtime-тест LSPosed mapping
+### Повторный runtime-тест LSPosed mapping
 
 `modules_2026-12-23T21_59_43.29838.log` содержит записи:
 
@@ -176,7 +176,7 @@ adb pull /data/local/tmp/liblhdcv5BT_enc.so liblhdcv5BT_enc.so
 - Peer parser в отдельных снимках сообщает max 1000 Kbps и min 64 Kbps.
 - Vendor encoder работает в adaptive ABR в части логов; его max target и текущий target управляются отдельно.
 - Encoder libraries действительно загружены и экспортируют отдельные V5 bitrate APIs.
-- Новый диагностический снимок содержит сообщение `is_support_lhdc5: can not support lhdc 5.0`, требующее локализации по call site.
+- Диагностический набор содержит сообщение `is_support_lhdc5: can not support lhdc 5.0`, требующее локализации по call site.
 
 Не доказано:
 
@@ -186,13 +186,8 @@ adb pull /data/local/tmp/liblhdcv5BT_enc.so liblhdcv5BT_enc.so
 - что проблема находится в HCI HAL или HIDL wrappers;
 - что достаточно изменить только maximum bitrate.
 
-## Следующий набор данных с наибольшей ценностью
+## Ограничения имеющихся данных
 
-Нужно связать одну и ту же попытку выбора 900 с native setter calls:
-
-1. Наблюдать `lhdcv5BT_set_bitrate`, `lhdcv5BT_set_max_bitrate`, `lhdcv5BT_set_min_bitrate`, `lhdcv5BT_adjust_bitrate` и `lhdcv5BT_get_bitrate`.
-2. Записать параметры, valid handle, return value и timestamps.
-3. Сопоставить их с `A2DP_VendorAdjustCodecLhdcV5`, `A2dpLhdcToHalConfig` и входящим `codecSpecific1`.
-4. Сравнить 256 и 900 при одинаковой последовательности подключения/воспроизведения.
+В текущих captures нет одновременной записи аргументов и return values native setter-функций, действительного encoder handle и результата `lhdcv5BT_get_bitrate` для того же момента, когда активная конфигурация меняется на `0x8003`. Также не восстановлен полный native call graph от `A2dpNativeInterface` до `A2DP_VendorAdjustCodecLhdcV5` и encoder API. Поэтому точный branch, формирующий `LOW3`, пока не установлен.
 
 См. [карту нативных библиотек](NATIVE_LIBRARY_MAP.ru.md).
