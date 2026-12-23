@@ -18,7 +18,7 @@
 
 **Исправлено и подтверждено:** прямое преобразование пункта меню Settings в vendor-индекс качества LHDC. LSPosed отправляет для выбора 900 кбит/с **codecSpecific1=0x8007**, и это значение доходит через Android Bluetooth Java API до A2dpNativeInterface. JNI-обёртка возвращает **true**.
 
-**Не исправлено:** после запроса 900 следующее событие активной конфигурации по-прежнему содержит **codecSpecific1=0x8003**. В `lhdc-v5-diag/logcat.txt` QTI выбирает максимальный режим **HIGH (900 Kbps)**, однако одновременно вызывает encoder setter целевого режима с **LHDCV5_QUALITY_LOW3**. Значит, проблема больше не находится в начальном Java-маппинге Settings; исследовать нужно native-конвертацию QTI и параметры, передаваемые в V5 encoder.
+**Не исправлено:** после запроса 900 следующее событие активной конфигурации по-прежнему содержит **codecSpecific1=0x8003**. В пассивном диагностическом logcat QTI выбирает максимальный режим **HIGH (900 Kbps)**, однако одновременно вызывает encoder setter целевого режима с **LHDCV5_QUALITY_LOW3**. Значит, проблема больше не находится в начальном Java-маппинге Settings; исследовать нужно native-конвертацию QTI и параметры, передаваемые в V5 encoder.
 
 **Не доказано:** что запрос отклоняют именно наушники. Возврат true из Java/JNI API также не доказывает применение режима. Не следует считать значение в меню, isSelectable=true, выбранный maximum cap или успешный JNI return доказательством фактического битрейта.
 
@@ -81,17 +81,17 @@ Runtime-ограничение: хук чтения текущей строки 
 
 ## 4. Bluetooth-библиотеки: роли и расположение
 
-Библиотеки ниже исследовались как ELF-файлы из ENEIZEM/lhdc/lhdc-bins/ и lhdc-analysis/, а затем сопоставлялись с путями из runtime maps. SHA в таблицах репозитория — Git blob ID, если явно не указано «SHA-256 устройства». Blob ID не является SHA-256 файла.
+Ниже перечислены системные Bluetooth-библиотеки и LHDC encoder-компоненты с их runtime-путями и назначением. SHA в таблицах репозитория — Git blob ID, если явно не указано «SHA-256 устройства». Blob ID не является SHA-256 файла.
 
 ### 4.1. QTI / Android Bluetooth stack и transport interfaces
 
 | Файл в исследовательском репозитории | Runtime-путь на устройстве | Роль | Связь с обработкой битрейта |
 |---|---|---|---|
-| lhdc-bins/bluetooth_impl_qti.so | /vendor/lib64/hw/android.hardware.bluetooth@1.0-impl-qti.so | Qualcomm HCI UART HAL: транспорт с контроллером, firmware patch download, QMI и инициализация Bluetooth controller. | Не содержит изучаемой логики LHDC quality/encoder. Не кандидат для исправления битрейта. |
-| lhdc-bins/libbluetooth_qti_jni.so | /system/lib64/libbluetooth_qti_jni.so | JNI-мост Android Bluetooth Java ↔ native QTI. Есть строки и API-переходы setCodecConfigPreferenceNative, getCodecSpecific1/2/3/4 и A2DP callbacks. | Важен как последний проверенный Java/JNI handoff. LSPosed видит 0x8007 на входе и true на выходе wrapper, но active callback остаётся 0x8003. Нет доказательств, что JNI меняет encoder target. |
-| lhdc-bins/qti_audio_2_1.so | /system_ext/lib64/vendor.qti.hardware.bluetooth_audio@2.1.so | Сгенерированные HIDL proxy/stub/interface wrappers для QTI Bluetooth Audio Provider. | Транспорт интерфейса, не реализация bitrate algorithm. Низкий приоритет. |
-| lhdc-bins/qti_audio_2_0.so | /system_ext/lib64/vendor.qti.hardware.bluetooth_audio@2.0.so | Более старая HIDL версия provider/port/factory wrappers. | Транспорт/совместимость, не сам LHDC V5 encoder. Низкий приоритет. |
-| lhdc-bins/qualcomm_audio_1_0.so | /system_ext/lib64/com.qualcomm.qti.bluetooth_audio@1.0.so | Legacy Qualcomm Bluetooth Audio interface wrappers. | Не найдена как точка управления целевым битрейтом. Низкий приоритет. |
+| bluetooth_impl_qti.so | /vendor/lib64/hw/android.hardware.bluetooth@1.0-impl-qti.so | Qualcomm HCI UART HAL: транспорт с контроллером, firmware patch download, QMI и инициализация Bluetooth controller. | Не содержит изучаемой логики LHDC quality/encoder. Не кандидат для исправления битрейта. |
+| libbluetooth_qti_jni.so | /system/lib64/libbluetooth_qti_jni.so | JNI-мост Android Bluetooth Java ↔ native QTI. Есть строки и API-переходы setCodecConfigPreferenceNative, getCodecSpecific1/2/3/4 и A2DP callbacks. | Важен как последний проверенный Java/JNI handoff. LSPosed видит 0x8007 на входе и true на выходе wrapper, но active callback остаётся 0x8003. Нет доказательств, что JNI меняет encoder target. |
+| qti_audio_2_1.so | /system_ext/lib64/vendor.qti.hardware.bluetooth_audio@2.1.so | Сгенерированные HIDL proxy/stub/interface wrappers для QTI Bluetooth Audio Provider. | Транспорт интерфейса, не реализация bitrate algorithm. Низкий приоритет. |
+| qti_audio_2_0.so | /system_ext/lib64/vendor.qti.hardware.bluetooth_audio@2.0.so | Более старая HIDL версия provider/port/factory wrappers. | Транспорт/совместимость, не сам LHDC V5 encoder. Низкий приоритет. |
+| qualcomm_audio_1_0.so | /system_ext/lib64/com.qualcomm.qti.bluetooth_audio@1.0.so | Legacy Qualcomm Bluetooth Audio interface wrappers. | Не найдена как точка управления целевым битрейтом. Низкий приоритет. |
 | libbluetooth_qti.so (корень репозитория lhdc) | Offline stock copy; runtime path на устройстве: /system_ext/lib64/libbluetooth_qti.so | 64-битный исходный QTI Bluetooth stack без whitelist-патча. | Базовый образ для diff: отличается от qti64_patched.so только 4 байтами в точке whitelist-патча 0x48E228. |
 | libbluetooth_qti2.so (корень репозитория lhdc) | Offline stock copy; 32-bit runtime path: /system_ext/lib/libbluetooth_qti.so | 32-битный исходный QTI Bluetooth stack без whitelist-патча. | Базовый образ для diff: отличается от qti32_patched.so только 6 байтами в точке whitelist-патча 0x2EB9C2. |
 | qti64_patched.so | Offline patched copy; runtime path на устройстве: /system_ext/lib64/libbluetooth_qti.so | 64-битный QTI Bluetooth stack с применённым whitelist-патчем для sweet. | Содержит A2DP/LHDC V5 configuration, quality adjustment и вызовы V5 encoder API; это основной QTI caller-side компонент в исследуемой цепочке. |
@@ -114,10 +114,10 @@ Runtime-ограничение: хук чтения текущей строки 
 
 | Файл | Runtime-путь | Функционал | Связь с задачей |
 |---|---|---|---|
-| lhdc-analysis/liblhdcv5BT_enc.so | /system/lib64/liblhdcv5BT_enc.so | Небольшой Bluetooth-facing V5 encoder API. В анализируемом ELF экспортируются lhdcv5BT_get_handle, lhdcv5BT_init_encoder, lhdcv5BT_set_bitrate, lhdcv5BT_set_max_bitrate, lhdcv5BT_set_min_bitrate, lhdcv5BT_get_bitrate, lhdcv5BT_adjust_bitrate, lhdcv5BT_encode. | Интерфейс, через который QTI задаёт target/max/min и получает bitrate. |
-| lhdc-analysis/liblhdcv5.so | /system/lib64/liblhdcv5.so | Основная реализация Savitech LHDC V5: init, encode, target/max/min bitrate index, ABR adjust, получение target/current bitrate, DSP/FFT/filters и другие внутренние алгоритмы. | Реализует target index, ABR и кодирование. |
-| lhdc-analysis/liblhdcBT_enc.so | /system/lib64/liblhdcBT_enc.so | Похожий Bluetooth encoder front-end для legacy LHDC, не V5. Имеет lhdcBT_set_bitrate, max, adjust и get bitrate exports. | Legacy API; нужен для сравнения с V5 либо при использовании legacy codec. |
-| lhdc-analysis/liblhdc.so | /system/lib64/liblhdc.so | Большая legacy LHDC encoder implementation; строки указывают на более старый LHDC build, есть legacy/LLAC API. | Legacy backend; не является основным V5 backend. |
+| liblhdcv5BT_enc.so | /system/lib64/liblhdcv5BT_enc.so | Небольшой Bluetooth-facing V5 encoder API. В анализируемом ELF экспортируются lhdcv5BT_get_handle, lhdcv5BT_init_encoder, lhdcv5BT_set_bitrate, lhdcv5BT_set_max_bitrate, lhdcv5BT_set_min_bitrate, lhdcv5BT_get_bitrate, lhdcv5BT_adjust_bitrate, lhdcv5BT_encode. | Интерфейс, через который QTI задаёт target/max/min и получает bitrate. |
+| liblhdcv5.so | /system/lib64/liblhdcv5.so | Основная реализация Savitech LHDC V5: init, encode, target/max/min bitrate index, ABR adjust, получение target/current bitrate, DSP/FFT/filters и другие внутренние алгоритмы. | Реализует target index, ABR и кодирование. |
+| liblhdcBT_enc.so | /system/lib64/liblhdcBT_enc.so | Похожий Bluetooth encoder front-end для legacy LHDC, не V5. Имеет lhdcBT_set_bitrate, max, adjust и get bitrate exports. | Legacy API; нужен для сравнения с V5 либо при использовании legacy codec. |
+| liblhdc.so | /system/lib64/liblhdc.so | Большая legacy LHDC encoder implementation; строки указывают на более старый LHDC build, есть legacy/LLAC API. | Legacy backend; не является основным V5 backend. |
 
 В анализируемом образце liblhdcv5BT_enc.so обнаружены следующие **ELF virtual addresses**:
 
@@ -132,13 +132,13 @@ Runtime-ограничение: хук чтения текущей строки 
 | lhdcv5BT_init_encoder | 0x3cf0 | Инициализировать encoder |
 | lhdcv5BT_encode | 0x3f34 | Кодировать PCM |
 
-**Проверка бинарников обновлена:** SHA-256, вычисленные непосредственно по четырём ELF-файлам в `lhdc-analysis/`, совпали с хэшами соответствующих библиотек из `lhdc-v5-diag/device.txt`. Для V5 encoder это `e363775536dbc8835e119dd64d3307fc88864ae4b84314169f774ce21817f1ab`, для V5 core — `63de1d0f3a1ed2dd74c70ba499871d1f6ec6514af4b875b0ef6e9d6cfcd72606`; совпадение также подтверждено для legacy пары. Поэтому исследовательские ELF-образцы в текущем репозитории совпадают с device SHA-256. При этом ELF VA всё равно не равен файловому offset и не равен абсолютному адресу процесса: перед native hook/patch нужно учитывать ELF load bias, ASLR и runtime mapping.
+**Проверка бинарников обновлена:** SHA-256, вычисленные непосредственно по четырём ELF-файлам в исследованных ELF-копиях, совпали с хэшами соответствующих библиотек из диагностических метаданных устройства. Для V5 encoder это `e363775536dbc8835e119dd64d3307fc88864ae4b84314169f774ce21817f1ab`, для V5 core — `63de1d0f3a1ed2dd74c70ba499871d1f6ec6514af4b875b0ef6e9d6cfcd72606`; совпадение также подтверждено для legacy пары. Поэтому исследовательские ELF-образцы в текущем репозитории совпадают с device SHA-256. При этом ELF VA всё равно не равен файловому offset и не равен абсолютному адресу процесса: перед native hook/patch нужно учитывать ELF load bias, ASLR и runtime mapping.
 
 ## 5. Runtime paths и точные device hashes
 
 ### 5.1. Фактически загруженные библиотеки
 
-Файл lhdc-v5-diag/maps.log содержит process maps com.android.bluetooth (PID в данном capture — 25659). В нём видны:
+Диагностические process maps содержит process maps com.android.bluetooth (PID в данном capture — 25659). В нём видны:
 
 - /system_ext/lib64/libbluetooth_qti.so;
 - /system/lib64/libbluetooth_qti_jni.so;
@@ -207,7 +207,7 @@ Runtime-ограничение: хук чтения текущей строки 
 
 ### 6.3. Более ранние captures — разные тесты
 
-В корневых логах репозитория ENEIZEM/lhdc зафиксированы разные состояния:
+В отдельных Bluetooth captures зафиксированы разные состояния:
 
 | Файл | Наблюдавшееся состояние |
 |---|---|
@@ -229,7 +229,7 @@ Runtime-ограничение: хук чтения текущей строки 
 
 ### 7.1. Состав диагностического capture
 
-Папка: ENEIZEM/lhdc/lhdc-v5-diag/.
+Диагностический набор содержит device/build metadata, process maps, Android logcat и LSPosed runtime records.
 
 - device.txt: параметры устройства/сборки и SHA-256 библиотек; capture start указан как 2026-12-23 21:59:41.
 - maps.log: process maps com.android.bluetooth; в этом файле PID 25659.
@@ -241,7 +241,7 @@ Runtime-ограничение: хук чтения текущей строки 
 
 ### 7.2. Остальные диагностические captures
 
-В корне ENEIZEM/lhdc:
+В более ранних диагностических captures:
 
 - *_bluetooth.txt — снимки Bluetooth state/dumpsys, включая mCodecConfig, codecSpecific1, quality mode и bitrate. Точная команда/задержка до получения каждого старого файла отдельно не записана, поэтому не приписывать им неподтверждённое «через 3 секунды после выбора».
 - *_logcat.txt, log.txt, new_log.txt, lhdc-full.txt, lhdc_failure_log.txt — logcat-style traces / diagnostic logs. В новых captures время указано в threadtime; для части старых файлов точное время начала/условие захвата неизвестно.
@@ -302,10 +302,7 @@ adb pull /data/local/tmp/liblhdcv5.so liblhdcv5_device.so
 
 ## 9. Источники и связанные материалы
 
-Архив исходных диагностических captures и исследовательских ELF-файлов находится в `ENEIZEM/lhdc`, который в настоящее время имеет статус private на GitHub. Доступ к raw-файлам требует прав репозитория; этот публичный отчёт содержит производные наблюдения, runtime-пути и хэши. Сырые Bluetooth-идентификаторы и vendor binaries не включены в публичные документы.
-
 - Основной проект Magisk/LSPosed: [Magisk-Module-Fixing-LHDC-on-Xiaomi](https://github.com/ENEIZEM/Magisk-Module-Fixing-LHDC-on-Xiaomi).
-- Репозиторий логов и исследовательских ELF: [lhdc](https://github.com/ENEIZEM/lhdc).
 - [Runtime LSPosed report](LSPOSED_RUNTIME_DIAGNOSTICS.ru.md).
 - [Карта Bluetooth-библиотек и exports](NATIVE_LIBRARY_MAP.ru.md).
 - [Выводы по логам с условиями сбора](LOG_FINDINGS.ru.md).
