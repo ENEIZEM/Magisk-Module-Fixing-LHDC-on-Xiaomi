@@ -131,7 +131,7 @@ Runtime-тест подтверждает, что модуль преобраз�
 
 В пассивном диагностическом захвате peer объявляет диапазон 64–1000 Kbps. При запросе 900 кбит/с QTI сообщает `final quality mode=HIGH (900 Kbps)`, вызывает `lhdcv5BT_set_max_bitrate(LHDCV5_QUALITY_HIGH)`, но для текущей цели вызывает `lhdcv5BT_set_bitrate(LHDCV5_QUALITY_LOW3)`. Следующее активное событие Android Bluetooth содержит `codecSpecific1=0x8003`. Максимальный предел и текущая цель encoder являются разными параметрами; числовое значение `LOW3` для этой версии не установлено.
 
-Процесс `com.android.bluetooth` загружает `/system/lib64/liblhdcv5BT_enc.so` и `/system/lib64/liblhdcv5.so`. SHA-256 всех четырёх ELF-файлов из `lhdc-analysis/` совпадает с соответствующими значениями из диагностических метаданных устройства. Библиотеки содержат отдельные API для установки maximum/minimum/target bitrate, чтения текущего значения и ABR-коррекции.
+Процесс `com.android.bluetooth` загружает `/system/lib64/liblhdcv5BT_enc.so` и `/system/lib64/liblhdcv5.so`. SHA-256 всех четырёх исследованных encoder ELF совпадает с соответствующими значениями из диагностических метаданных устройства. Библиотеки содержат отдельные API для установки maximum/minimum/target bitrate, чтения текущего значения и ABR-коррекции.
 
 Экспорт функций сам по себе не раскрывает caller-side логику, аргументы и жизненный цикл encoder handle. Поэтому в текущей реализации нет принудительной записи target bitrate. Для подтверждения реального режима необходимо сопоставлять native target, результат чтения bitrate, активный codec callback и медиапоток.
 
