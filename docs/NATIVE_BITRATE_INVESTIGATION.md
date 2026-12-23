@@ -27,7 +27,9 @@ resources.arsc was examined in MT Manager using the standard Arsc Editor (not Ar
 
 ## Bluetooth library map
 
-The detailed report lists all files and roles. Key paths in the live com.android.bluetooth maps:
+The detailed report lists all files and roles. Two additional stock QTI ELF copies are stored in the root of ENEIZEM/lhdc: libbluetooth_qti.so (ELF64 AArch64) and libbluetooth_qti2.so (ELF32 ARM). Compared with qti64_patched.so and qti32_patched.so, they differ only at the whitelist patch sites: 4 bytes at 0x48E228 (64-bit) and 6 bytes at 0x2EB9C2 (32-bit). They are offline stock comparison samples, not the active mapped library. The live process maps also showed generated interface libraries vendor.qti.hardware.bluetooth.audio-V1-ndk.so, android.hardware.bluetooth.audio-V2-ndk.so and android.hardware.bluetooth@1.0.so / @1.1.so; these are transport/interface wrappers, not LHDC encoder algorithms.
+
+Key paths in the live com.android.bluetooth maps:
 - /system_ext/lib64/libbluetooth_qti.so — QTI A2DP/native codec configuration; highest-priority caller-side investigation target.
 - /system/lib64/libbluetooth_qti_jni.so — Java/native bridge; Java-side preference reaches this boundary.
 - /system_ext/lib64/vendor.qti.hardware.bluetooth_audio@2.1.so and @2.0.so — HIDL provider/port wrappers, not the encoder algorithm.
