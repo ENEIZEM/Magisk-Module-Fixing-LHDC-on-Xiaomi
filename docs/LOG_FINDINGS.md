@@ -247,3 +247,60 @@ The dump contains BTSNOOP_LOG_SUMMARY. Its base64 payload decodes to 247193 byte
 ## Limitations of the original passive diagnostic module
 
 The previously inspected lhdc_v5_diag_module v0.1.0 is a passive collector: it records device/build metadata, process maps and selected logcat tags; it does not replace encoder exports or record arguments/return values of lhdcv5BT_* calls. Therefore, the absence of handle parameters, setter arguments or get_bitrate results in that capture does not mean those functions were not called. Establishing them requires separate runtime instrumentation or an available built-in diagnostics/dumpsys getter. The collector does not modify Bluetooth or encoder settings.
+## New capture, 2026-12-24: active codec state and logcat
+
+The new lhdc_900_dump.txt and lhdc_900_logcat.txt were reviewed as a test pair, but their time windows do not fully overlap: logcat starts at 12-24 00:22:23.693, while the Bluetooth state history contains earlier events. Therefore the logcat does not cover the entire selection path that led to the earlier codec configurations.
+
+### What dumpsys confirms
+
+- Current Codec: LHDC V5; active configuration is 48 kHz / 24 bit / stereo.
+- In every recorded active LHDC V5 mCodecConfig event, mCodecSpecific1 is 32771 (0x8003). Events around 00:21:32–00:23:15 also remain at 0x8003.
+- By contrast, mCodecsLocalCapabilities and mCodecsSelectableCapabilities report mCodecSpecific1=32772 (0x8004). This is an advertised local/selectable capability, not the active configuration. Do not treat the 0x8004 capability field as the running bitrate.
+- The separate encoder state reports LOW_256, transmission bitrate 256000 (256 kbit/s), and saved queue length 0.
+- PCM read counts: 97730 / 97729; PCM bytes: 140731200 / 140729760 (difference 1440 bytes).
+- A2DP TxQueue flushed/dropped/dropouts: 0 / 0 / 0; underflow = 1, bytes = 1440.
+- Encoder Packet counts (expected/dropped) = 0 / 16821 has unknown semantics. Do not interpret it as 16821 lost packets or conflate it with the separate TxQueue drop counters.
+
+This snapshot therefore again confirms an actual encoder state of 256 kbit/s, not 900 kbit/s. The presence of 0x8004 in the selectable capability list does not mean it became active.
+
+### What logcat adds
+
+Logcat window: 12-24 00:22:23.693 to 12-24 00:24:16.120, approximately 192,380 lines.
+
+Counts:
+- LHDC not enabled in offload currently: 2115;
+- a2dp_lhdcv5_read_feeding: 8460;
+- a2dp_lhdcV5_encode_frames: 25422;
+- Output frames(4) encoded pkt len(648): 2115;
+- samples queued is not enough: 6345, with intermediate buffers (1920,7680), (3840,7680), and (5760,7680).
+
+This confirms activity in the software LHDC V5 encoder path during this window; the global A2dpOffloadEnabled=true field in dumpsys does not prove that LHDC V5 itself was offloaded. The insufficient queued-sample messages must be considered in the context of four-frame accumulation: successful Output frames(4) ... records are also present, and TxQueue drop/dropout counters are zero. These messages do not establish 6345 audio failures or a bitrate-caused problem.
+
+This logcat contains no lhdcv5BT_set_bitrate, set_max_bitrate, set_min_bitrate, get_bitrate, LOW3, LOW4, LOW_256, or LOW_320 strings. This is a limitation of this logcat snapshot: absence of a diagnostic string does not prove that the native function was not called. The log starts after earlier selection events and does not capture native setter/getter arguments or results.
+
+### Conclusion and next diagnostic layer
+
+The new file did not localize the cause of the reset, but it resolves another ambiguity: 0x8004 in the capability list is not the active value; active config remains 0x8003, and the encoder reports 256 kbit/s. Another generic dumpsys/unfiltered logcat without additional instrumentation is unlikely to add much.
+
+The next diagnostic step is to capture the runtime argument to lhdcv5BT_set_bitrate, max/min setter calls, and the value returned by lhdcv5BT_get_bitrate within the same session. Since the QTI library dynamically resolves some V5 functions through dlopen/dlsym, a conventional PLT hook in the caller may not be sufficient; instrumentation must account for the actual dynamic function pointer. The exact patch site cannot be chosen reliably before these data are available.
+
+### Windows CMD /proc/19024/maps command error
+
+The errors /system/bin/sh: liblhdcv5BT_enc: inaccessible or not found and /system/bin/sh: liblhdcv5.so: inaccessible or not found indicate that the | characters in grep -E 'a|b|c' were interpreted as shell pipelines after crossing Windows CMD → adb → su -c. This does not mean that the libraries are absent or that the process hung because a library was missing.
+
+Use three simple commands without | inside the remote shell command:
+
+~~~bat
+adb shell su -c "grep libbluetooth_qti /proc/19024/maps"
+adb shell su -c "grep liblhdcv5BT_enc /proc/19024/maps"
+adb shell su -c "grep liblhdcv5.so /proc/19024/maps"
+~~~
+
+Or pipe the complete maps output to Windows findstr:
+
+~~~bat
+adb shell su -c "cat /proc/19024/maps" | findstr /i "libbluetooth_qti liblhdcv5BT_enc liblhdcv5.so"
+~~~
+
+Refresh the PID after the Bluetooth process restarts. Do not publish raw maps/logcat without removing device identifiers.
+

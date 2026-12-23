@@ -329,3 +329,15 @@ adb pull /data/local/tmp/liblhdcv5.so liblhdcv5_device.so
 ### Дополнение: backend lookup table 48 kHz
 
 Статически извлечённый g_bitrate_table_48k в backend liblhdcv5.so содержит индекс 3 → 256 и индекс 4 → 320 (единицы таблицы — kbit/s). Это согласуется с живыми dumpsys captures LOW_256 / 256 kbit/s и LOW_320 / 320 kbit/s. Таблица является build-specific справочным массивом, не заменяет runtime readback и не доказывает идентичное поведение при другой частоте дискретизации. Повторное извлечение: [tools/extract_elf_tables.py](../tools/extract_elf_tables.py).
+## Capture от 24.12.2026: capabilities не равны активному bitrate
+
+Новый dumpsys показывает, что во всех сохранённых событиях активного mCodecConfig LHDC V5 поле mCodecSpecific1 равно 0x8003, а отдельные mCodecsLocalCapabilities и mCodecsSelectableCapabilities содержат 0x8004. Активный encoder state — LOW_256 / 256000 при 48 kHz / 24 bit / stereo. Следовательно, 0x8004 в capabilities не является доказательством работы на 320 kbit/s; это только доступный профиль.
+
+Новый logcat (12-24 00:22:23.693 — 00:24:16.120) содержит 2115 сообщений LHDC not enabled in offload currently, 2115 успешных строк Output frames(4) encoded pkt len(648) и 6345 сообщений о недостаточном количестве queued samples при накоплении четырёх кадров. TxQueue drop/dropout counters равны нулю; один underflow на 1440 bytes отмечен отдельно, но его причинная связь с битрейтом не установлена. Общий флаг A2DP offload не доказывает offload LHDC V5; этот capture показывает программный encoder path.
+
+В том же logcat нет сообщений о lhdcv5BT_set_bitrate, max/min setters или lhdcv5BT_get_bitrate; это не доказывает, что функции не вызывались. Запись начинается после части событий codec selection, а аргументы и return values native API не захватывались. Дальнейший пассивный logcat без runtime instrumentation будет повторять известный результат. Следующий исследовательский шаг — read-only runtime observation аргументов target/max/min setters и результата getter в одной сессии; учитывать, что QTI загружает V5 API динамически через dlopen/dlsym.
+
+Отдельно: известный runtime hook reverse/current-row reader в BluetoothQualityDialogPreferenceController ранее не был найден. Поэтому неправильное отображение выбранного пункта в меню (например, Auto визуально показывает 900) может быть проблемой обратного readback/UI, не фактической конфигурации кодека. Для этого нового dump фактическое состояние всё равно остаётся 256 kbit/s. Для диагностики нужно разделить UI readback и фактический encoder readback; не считать надпись меню доказательством рабочего bitrate.
+
+Не менять таблицу g_bitrate_table_48k только ради установки 900: она содержит валидные entries, включая индекс 3 → 256 и индекс 7 → 900. Сейчас неизвестно, на каком native этапе запрос 900 превращается в активный 0x8003; точное место патча ещё не доказано.
+
