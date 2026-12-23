@@ -83,4 +83,4 @@ Magisk reads update metadata from [update.json](update.json). The configured rel
 
 ## Native bitrate investigation
 
-A new report maps the Bluetooth/QTI/LHDC libraries, live runtime paths and SHA-256 hashes, documents the Settings.apk DEX/resources investigation, and analyzes the QTI encoder target-vs-maximum bitrate logs: [native bitrate investigation](docs/NATIVE_BITRATE_INVESTIGATION.md).
+The detailed [native bitrate investigation](docs/NATIVE_BITRATE_INVESTIGATION.md) documents the Settings.apk DEX/resources work and the target-vs-maximum bitrate discrepancy. Complementary reports: [Bluetooth library map](docs/NATIVE_LIBRARY_MAP.md) and [log findings, capture provenance and ADB commands](docs/LOG_FINDINGS.md).
