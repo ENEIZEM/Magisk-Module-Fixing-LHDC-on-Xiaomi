@@ -13,7 +13,7 @@
 | Board platform | sm6150 |
 | Android / SDK | Android 13 / 33 |
 | ROM build | V816.0.34.0.THGMIXM |
-| Headset | OPPO Enco X3s |
+| Headphones | LHDC V5, support up to 1 Mbps |
 
 Do not port by changing the device-name check alone. For any other ROM, re-identify all Bluetooth libraries, policy files, HALs, VINTF registrations, SELinux contexts and build hashes.
 
@@ -87,7 +87,7 @@ For an upgrade from an earlier test setup, disable or remove previous standalone
 
 ## Runtime validation
 
-With Enco X3s connected and music playing, the following were confirmed:
+With headphones supporting LHDC V5 and up to 1 Mbps on this codec connected and music playing, the following were confirmed:
 
 - `codecName:LHDC V5`, 48 kHz, 24-bit, stereo.
 - A non-zero audio-policy handle for `bluetooth_qti`.
