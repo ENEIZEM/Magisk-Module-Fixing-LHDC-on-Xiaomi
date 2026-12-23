@@ -171,3 +171,11 @@ findstr /I "DevSettingsDashboard BluetoothA2dp setCodecConfigPreference A2dpServ
 - [LHDC V5 encoder и справочная таблица индексов качества](https://github.com/WillyBilly06/LHDC-V5-Encoder)
 - [Исходник Android 13 A2DP Developer options controller](https://android.googlesource.com/platform/packages/apps/Settings/+/refs/heads/android13-release/src/com/android/settings/development/AbstractBluetoothA2dpPreferenceController.java)
 - [Android BluetoothA2dp API](https://android.googlesource.com/platform/packages/modules/Bluetooth/+/refs/tags/android-13.0.0_r1/framework/java/android/bluetooth/BluetoothA2dp.java)
+
+## Дополнение от 23.12.2026: native encoder
+
+В пассивном диагностическом capture из ENEIZEM/lhdc/lhdc-v5-diag подтверждено, что peer объявляет максимум 1000 Kbps и минимум 64 Kbps. При запросе 900 кбит/с QTI пишет final quality HIGH (900 Kbps), вызывает encoder max setter с LHDCV5_QUALITY_HIGH, но target setter — с LHDCV5_QUALITY_LOW3. Следующее active codec событие всё ещё содержит codecSpecific1=0x8003. Следовательно, выбранный maximum cap и текущий encoder target — разные параметры; числовое значение LOW3 для этой версии ещё не установлено.
+
+В runtime maps процесса com.android.bluetooth присутствуют /system/lib64/liblhdcv5BT_enc.so и /system/lib64/liblhdcv5.so. Сами библиотеки в lhdc-analysis — исследовательские образцы, их SHA-256 отличается от оригиналов, зафиксированных в device.txt. Перед native patch/hook необходимо извлечь точные device binaries и сверить SHA-256.
+
+Подробная карта всех пяти файлов lhdc-bins и четырёх encoder-библиотек lhdc-analysis, Settings Smali/resources, происхождение логов, команды ADB/CMD и следующий план: [исследование native-битрейта](NATIVE_BITRATE_INVESTIGATION.ru.md).
