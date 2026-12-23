@@ -56,6 +56,8 @@ This separates maximum allowed bitrate from current target bitrate. The exact Kb
 
 Older test files show separate active outcomes: after900_bluetooth.txt reports LOW_256 / 256000, while negotiate900_bluetooth.txt and 900reboot_bluetooth.txt report LOW_320 / 320000. These are separate captures and must not be conflated.
 
+The raw diagnostic captures and ELF evidence archive are stored in `ENEIZEM/lhdc`, which is currently private on GitHub. Access to those files requires repository permissions; this public report includes the derived observations, runtime paths and hashes. Raw Bluetooth identifiers and vendor binaries are not reproduced here.
+
 ## Open native questions
 
 The available evidence does not yet establish:
