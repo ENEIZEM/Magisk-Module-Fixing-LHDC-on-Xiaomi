@@ -32,7 +32,7 @@
 
 ### 3.1. DEX и Smali
 
-В MT Manager APK был открыт через **DEX Editor+**, затем в `classes2.dex` изучены Smali-классы в Smali:
+В MT Manager APK был открыт через **DEX Editor+**. В `classes2.dex` изучены следующие Smali-классы:
 
 - **BluetoothLHDCAudioQualityPreferenceController**;
 - **BluetoothA2dpConfigStore**.
@@ -59,7 +59,7 @@
 
 ### 3.3. resources.arsc
 
-Таблица ресурсов `resources.arsc` открывалась в MT Manager через обычный **Arsc Editor** (не Arsc Editor+). Arsc Editor+ для этого файла выдавал сообщение “No a dex or arsc project”.
+Таблица ресурсов `resources.arsc` открывалась в MT Manager через обычный **ARSC Editor** (не ARSC Editor+). Arsc Editor+ для этого файла выдавал сообщение “No a dex or arsc project”.
 
 Найденные массивы:
 
