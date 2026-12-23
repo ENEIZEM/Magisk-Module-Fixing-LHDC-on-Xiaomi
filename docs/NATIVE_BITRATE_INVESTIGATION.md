@@ -10,7 +10,7 @@ The Settings-to-codec forward mapping is fixed by the separate LSPosed module. A
 
 ## Settings APK analysis
 
-Settings.apk is /system_ext/priv-app/Settings/Settings.apk (SHA-256 74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1). In MT Manager, classes2.dex was examined using DEX Editor+. Classes:
+Settings.apk is /system_ext/priv-app/Settings/Settings.apk (SHA-256 74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1). In MT Manager, classes2.dex was examined using DEX Editor++. Classes:
 - BluetoothLHDCAudioQualityPreferenceController
 - BluetoothA2dpConfigStore
 
