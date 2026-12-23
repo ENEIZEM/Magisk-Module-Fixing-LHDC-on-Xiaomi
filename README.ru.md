@@ -83,4 +83,4 @@ Magisk получает метаданные из [update.json](update.json). В
 
 ## Исследование native-цепочки и битрейта
 
-Новый отчёт включает инвентаризацию Bluetooth/QTI/LHDC-библиотек, runtime-пути и SHA-256, исследование Settings.apk через MT Manager (DEX Editor и обычный ARSC Editor), сопоставление Java-маппинга и новые наблюдения из native encoder log: [исследование native-битрейта](docs/NATIVE_BITRATE_INVESTIGATION.ru.md).
+Подробный [отчёт об исследовании native-битрейта](docs/NATIVE_BITRATE_INVESTIGATION.ru.md) описывает анализ Settings.apk, Smali/resources и расхождение max/target encoder bitrate. Дополнительные материалы: [карта Bluetooth-библиотек](docs/NATIVE_LIBRARY_MAP.ru.md) и [выводы по логам, условия сбора и команды ADB](docs/LOG_FINDINGS.ru.md).
