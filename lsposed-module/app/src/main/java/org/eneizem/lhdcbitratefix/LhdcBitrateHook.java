@@ -9,7 +9,6 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
 
-import de.robv.android.xposed.AndroidAppHelper;
 
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
@@ -409,7 +408,7 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
                                 Object store = safeGetField(
                                         param.thisObject, "mBluetoothA2dpConfigStore");
                                 Object config = safeCall(store, "createCodecConfig");
-                                Context context = AndroidAppHelper.currentApplication();
+                                Context context = currentApplicationContext();
                                 if (device == null || config == null || context == null) {
                                     logAlways("LHDC preference was not persisted: device, ConfigStore, or context unavailable");
                                     return;
@@ -484,7 +483,7 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
                                 return;
                             }
                             try {
-                                Context context = AndroidAppHelper.currentApplication();
+                                Context context = currentApplicationContext();
                                 Object device = safeCall(param.thisObject, "getA2dpActiveDevice");
                                 Bundle saved = LhdcPreferenceStore.loadConfig(context, device);
                                 if (saved == null) {
@@ -724,7 +723,7 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
     private static void scheduleSavedPreferenceReapply(
             Object service, Object device, Object callbackStatus) {
         try {
-            Context context = AndroidAppHelper.currentApplication();
+            Context context = currentApplicationContext();
             String address = getBluetoothAddress(device);
             if (context == null || address == null) {
                 return;
@@ -781,7 +780,7 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
 
     private static void applySavedPreference(Object service, Object device, String token) {
         try {
-            Context context = AndroidAppHelper.currentApplication();
+            Context context = currentApplicationContext();
             Bundle saved = LhdcPreferenceStore.loadConfig(context, device);
             if (saved == null) {
                 return;
@@ -1142,6 +1141,18 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
             }
         } catch (Throwable t) {
             log("A2dpNativeInterface diagnostic setup failed: " + t);
+        }
+    }
+
+    private static Context currentApplicationContext() {
+        try {
+            Class<?> activityThread = Class.forName("android.app.ActivityThread");
+            Object application = XposedHelpers.callStaticMethod(
+                    activityThread, "currentApplication");
+            return application instanceof Context ? (Context) application : null;
+        } catch (Throwable t) {
+            log("current Application lookup failed: " + t);
+            return null;
         }
     }
 
