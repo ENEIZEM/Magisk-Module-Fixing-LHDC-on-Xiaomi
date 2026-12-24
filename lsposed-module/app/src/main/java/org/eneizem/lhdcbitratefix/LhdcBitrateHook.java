@@ -1,5 +1,6 @@
 package org.eneizem.lhdcbitratefix;
 
+import android.content.Context;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -269,6 +270,7 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
         }
         if (name.endsWith(CONTROLLER_SUFFIX)) {
             installWriteConfigurationPersistence(targetClass);
+            installDialogPreferenceReadbackHook(targetClass);
         }
 
         if (VERBOSE_LOGGING && (name.endsWith(CONTROLLER_SUFFIX)
