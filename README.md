@@ -1,90 +1,95 @@
 **Languages**: [English](README.md) | [Русский](README.ru.md)
 
-# LHDC V5 Fix for Xiaomi Redmi Note 12 Pro 4G (sweet)
+# LHDC V5 for Xiaomi Redmi Note 12 Pro 4G (sweet)
 
-A Magisk module for enabling the existing LHDC V5 software-encoding path on the Xiaomi Redmi Note 12 Pro 4G. It combines three device-specific fixes: Xiaomi's LHDC feature flag, Qualcomm's LHDC V5 device whitelist, and QTI A2DP audio-policy routing.
+This repository contains two separate components with different responsibilities: Magisk-based LHDC V5 system enablement and LSPosed-based quality selection correction. They are separate packages and are not combined into one ZIP.
 
-> [!WARNING]
-> **Verified only on this configuration:** Redmi Note 12 Pro 4G, model `2209116AG`, codename `sweet`, Qualcomm SM7150, Android 13 / SDK 33, HyperOS build `V816.0.34.0.THGMIXM`. Do not install on another device or ROM build; the Bluetooth libraries are build-specific.
->
-> Keep a way to disable Magisk modules from recovery or safe mode. Fixed 900 kbit/s is not verified.
+## 1. Magisk ZIP — base LHDC V5 enablement
 
-## For users
+The base Magisk module fixes three independent system-integration issues:
 
-### What the module changes
+1. **Xiaomi feature flag:** systemlessly changes support_lhdc=false to true in /product/etc/device_features/sweet.xml. It does not add or modify support_lhdc_offload.
+2. **Qualcomm whitelist:** fixes the LHDC V5 support check in ARM32 and ARM64 libbluetooth_qti.so.
+3. **QTI A2DP audio policy:** removes the unusable legacy a2dp route and duplicate A2DP entries, then connects the existing vendor QTI policy.
 
-1. **Xiaomi feature flag:** systemlessly changes only `support_lhdc=false` to `true` in `/product/etc/device_features/sweet.xml`. It does not add or change `support_lhdc_offload`.
-2. **Qualcomm whitelist:** patches the ARM32 and ARM64 `libbluetooth_qti.so` device check so `sweet` is accepted for LHDC V5.
-3. **A2DP routing:** removes the unloadable legacy `a2dp` policy module and duplicate A2DP outputs from `primary`, then includes the existing vendor QTI policy.
+The installer does not blindly replace the library with an arbitrary prebuilt file. It locates the on-device library, validates its full SHA-256, applies the known fixed-offset patch only to the exact original binary, and verifies the resulting SHA-256. An already patched expected binary is accepted as the verified result; unknown builds are rejected.
 
-All changes are systemless Magisk overlays. The module does not write directly to `/vendor`, replace the QTI HAL, modify VINTF, add an encoder, or change Bluetooth offload properties.
+This component enables the LHDC V5 software path. It does not fix the Developer-options Java mapping and does not contain the new zero-limit bitrate patch.
 
 ### Compatibility
 
-- Device: Xiaomi Redmi Note 12 Pro 4G, `2209116AG` / `sweet`.
-- SoC: Qualcomm SM7150.
-- OS: Android 13 / SDK 33.
-- ROM build: `V816.0.34.0.THGMIXM`.
-- Tested headset: headphones supporting LHDC V5 and up to 1 Mbps on this codec.
-- Requires Magisk 20.4 or newer.
+Verified only on:
 
-### Installation
+- Xiaomi Redmi Note 12 Pro 4G, model 2209116AG, codename sweet;
+- Qualcomm SM7150 / board sm6150;
+- Android 13 / SDK 33;
+- HyperOS V816.0.34.0.THGMIXM.
 
-1. Install `LHDC_Xiaomi_Sweet.zip` from **Magisk → Modules → Install from storage**.
+Do not reuse binary offsets on another firmware without a separate analysis.
+
+### Installation and rollback
+
+1. Install LHDC_Xiaomi_Sweet.zip through Magisk.
 2. Reboot.
-3. Reconnect the headphones supporting LHDC V5 and up to 1 Mbps on this codec.
+3. To roll back, disable the Magisk module and reboot.
 
-A clean installation needs only this module. When migrating from an earlier test setup, disable or remove previous standalone LHDC / A2DP audio-policy overlays and reboot first. Do not stack two audio-policy fixes.
+The module does not write directly to vendor partitions, modify VINTF, add an encoder, or change Bluetooth offload properties. Do not combine it with another modification of the same QTI audio policy.
 
-### How to check
+## 2. LSPosed APK — Settings mapping and native bitrate correction
 
-Connect the headphones supporting LHDC V5 and up to 1 Mbps on this codec and start music. The Bluetooth settings row may show **LHDC** or **HD Audio**; wording depends on the ROM. This is only a quick indication, not bitrate proof.
+The LSPosed APK is a separate Android module. It is not included in the Magisk ZIP and must be enabled manually in LSPosed Manager.
 
-Check the active codec and route with:
+### Feature 1: LHDC V5 Settings mapping
 
-```sh
-adb shell dumpsys bluetooth_manager | grep -E 'mCodecConfig:|Current Codec:|LHDC quality mode|LHDC transmission bitrate'
-adb shell dumpsys media.audio_policy | grep -E 'bluetooth_qti|BT A2DP|Handle:'
-adb shell dumpsys media.audio_flinger | grep -E 'BLUETOOTH_A2DP|Output devices:|HAL format:'
-```
+OEM Settings uses the menu-row position as the codec quality index. The correct mapping for this ROM is:
 
-Look for `codecName:LHDC V5`, `Current Codec: LHDC V5`, a non-zero handle for `bluetooth_qti`, and an active `AUDIO_DEVICE_OUT_BLUETOOTH_A2DP` output. The encoder's quality mode and transmission bitrate are the evidence for the active rate.
+| Menu row | LHDC index | codecSpecific1 |
+|---|---:|---:|
+| 256 kbit/s | 3 | 0x8003 |
+| 400 kbit/s | 5 | 0x8005 |
+| 500/560 kbit/s | 6 | 0x8006 |
+| 900 kbit/s | 7 | 0x8007 |
+| Auto | 9 | 0x8009 |
 
-### Developer options and bitrate
+The forward Settings → Bluetooth conversion is runtime-verified. A reverse function for displaying the current menu row exists in source, but the reader hook has not been found in this ROM's OEM Settings controller. The write-side correction and visual readback are therefore aspects of one mapping feature, not two separately verified fixes.
 
-The stock Settings controller used the selected menu row as the LHDC quality index. The optional LSPosed add-on corrects the forward mapping to [3,5,6,7,9]. Runtime testing confirms that selecting 900 kbit/s now sends `codecSpecific1=0x8007` through the Android Bluetooth Java path. However, the subsequent active codec event is still `0x8003`; HCI packet cadence and the encoder dump remain consistent with `LOW_256 / 256000`. The menu-mapping part is fixed, but actual 900-kbit/s operation is **not** achieved yet. See the [runtime diagnostics report](docs/LSPOSED_RUNTIME_DIAGNOSTICS.md) and [technical findings](docs/RESEARCH.md).
+### Feature 2: native QTI zero-limit normalization correction
 
-### Optional LSPosed add-on
+In LHDC V5 peer capabilities, zero P7 fields mean that no upper or lower bitrate bound is specified. In this QTI build, the normalization tables compared a quality index with bounds that were missing the internal +4 offset. As a result, a 900-kbit/s request was clamped to 256 kbit/s.
 
-A separate APK project is maintained in `lsposed-module/`. It is not included in the base Magisk ZIP. Install it as a normal Android app, then manually enable it in LSPosed Manager with both `com.android.settings` and `com.android.bluetooth` scopes. Version 0.3.0-diagnostics is runtime-tested: it converts and submits the 900-kbit/s request correctly, but the active codec remains LOW_256. It is a debug diagnostic build, not a stable public release. See the [module instructions](lsposed-module/README.md).
+A temporary Frida runtime test changed eight ARM64 instructions in the already-loaded libbluetooth_qti.so. After selecting 900, the native setters received max=7, min=0 and target=7; the active codec configuration became 0x8007, and QTI state reported HIGH_900 / 900000.
 
-### Rollback
+**Important:** this native patch is currently validated as a separate Frida in-memory experiment and is not yet included in the LSPosed APK. Integrating it into the APK requires a native/JNI helper with strict build, SHA-256, instruction-byte and QTI-library-load timing checks. The current APK corrects Java mapping and contains diagnostic hooks, but does not perform the native memory patch itself.
 
-Disable this module in Magisk and reboot. The feature XML, patched libraries and audio-policy file are systemless overlays; original vendor files are not overwritten. If audio routing fails, disable this module before trying another audio modification.
+Full LHDC V5 operation still requires the base system integration provided by the Magisk component. LSPosed does not replace the feature flag, whitelist or QTI audio-policy routing.
 
-## For developers
+### Verification status and limits
 
-- [Developer notes and binary patch details](docs/DEVELOPER.md)
-- [Technical findings and bitrate status](docs/RESEARCH.md)
-- [Porting checklist](docs/PORTING.md)
-- [Project license](LICENSE)
+The latest runtime dump after the Frida in-memory patch reports:
 
-The proprietary Qualcomm libraries are not distributed. During installation, the module verifies the exact original or already-patched ARM32/ARM64 library hashes, applies the patch only to known original files, verifies the output hashes, and aborts on unknown binaries. See the developer notes before attempting a port.
+- Current Codec: LHDC V5;
+- mCodecSpecific1=32775 (0x8007);
+- mIsPlaying: true;
+- LHDC quality mode: HIGH_900;
+- LHDC transmission bitrate: 900000.
 
-## Updates
+This is consistent evidence for the active codec configuration and QTI-reported encoder state. An independent measurement of the actual RTP/HCI media-stream bitrate after the patch has not yet been completed. The 1-Mbit/s mode has not been tested either. See the [native bitrate report](docs/NATIVE_BITRATE_INVESTIGATION.md) and [log findings](docs/LOG_FINDINGS.md).
 
-Magisk reads update metadata from [update.json](update.json). The configured release asset is `LHDC_Xiaomi_Sweet.zip`; the project release page must contain that asset for in-app updates to work.
+## Developer documentation
+
+- [Technical findings](docs/RESEARCH.md)
+- [Developer notes and Magisk build](docs/DEVELOPER.md)
+- [LSPosed runtime diagnostics](docs/LSPOSED_RUNTIME_DIAGNOSTICS.md)
+- [Native bitrate investigation](docs/NATIVE_BITRATE_INVESTIGATION.md)
+- [Bluetooth library map](docs/NATIVE_LIBRARY_MAP.md)
+- [Bluetooth/logcat findings](docs/LOG_FINDINGS.md)
+- [Analysis tools](tools/README.md)
+- [LSPosed APK README](lsposed-module/README.md)
+
+Proprietary vendor binaries and raw Bluetooth/HCI captures are not distributed. The headphone model is intentionally not named; references are to headphones supporting LHDC V5 and up to 1 Mbps on this codec.
 
 ## Contact and support
 
 [Telegram: @ENEIZEM](https://t.me/ENEIZEM) · [Support the project](https://www.donationalerts.com/r/eneizem)
 
-**Project authors:** ENEIZEM & OpenAI ChatGPT. Third-party Qualcomm, Xiaomi and Savitech code remains subject to their own licenses and terms.
-
-## Native bitrate investigation
-
-The detailed [native bitrate investigation](docs/NATIVE_BITRATE_INVESTIGATION.md) documents the Settings.apk DEX/resources work and the target-vs-maximum bitrate discrepancy. Complementary reports: [Bluetooth library map](docs/NATIVE_LIBRARY_MAP.md) and [log findings, capture provenance and ADB commands](docs/LOG_FINDINGS.md).
-
-### Diagnostic update 2026-12-23
-
-A new live dumpsys confirms active LHDC V5 LOW_256 / 256 kbit/s with codecSpecific1=0x8003 (48 kHz / 24 bit / stereo). Earlier separate captures associated 0x8004 with LOW_320 / 320 kbit/s. The requested 900 kbit/s mode is still not achieved; Java mapping is fixed and the unresolved behavior remains below the Java/JNI boundary. Raw Bluetooth dumps are not published. See [updated findings](docs/LOG_FINDINGS.md), [native investigation](docs/NATIVE_BITRATE_INVESTIGATION.md) and [read-only tools](tools/README.md).
+**Project authors:** ENEIZEM & OpenAI ChatGPT.
