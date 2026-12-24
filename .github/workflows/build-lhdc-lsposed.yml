@@ -8,9 +8,19 @@ on:
       - ".github/workflows/build-lhdc-lsposed.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
+  cleanup-accidental-branch:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete the accidental temporary branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --silent --method DELETE repos/ENEIZEM/Magisk-Module-Fixing-LHDC-on-Xiaomi/git/refs/heads/feature/lsposed-native-zero-limit || true
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -26,24 +36,26 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          # The old "tools" SDK package was removed from Google's repository.
           packages: "platform-tools"
 
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
 
-      - name: Run mapping tests and build APK
+      - name: Run mapping tests and build APK with native helper
         working-directory: lsposed-module
         run: gradle testDebugUnitTest assembleDebug
+
+      - name: Verify native library is packaged
+        run: unzip -l lsposed-module/app/build/outputs/apk/debug/app-debug.apk | grep -q "lib/arm64-v8a/liblhdc_qti_native.so"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: LHDC-V5-Bitrate-Fix-debug
+          name: LHDC-V5-Bitrate-Fix-native-debug
           path: lsposed-module/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

@@ -1,27 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LHDC V5 Bitrate Fix</string>
-    <string name="xposed_description">Corrects Xiaomi LHDC V5 quality-menu mapping and traces the A2DP preference request path. Scope: Settings and Bluetooth.</string>
-    <string name="instructions">LHDC V5 Bitrate Fix — diagnostics 0.3.0
+    <string name="xposed_description">Corrects Xiaomi LHDC V5 quality-menu mapping and applies a guarded, process-local Qualcomm QTI zero-limit correction. Scope: Settings and Bluetooth on the validated build.</string>
+    <string name="instructions">LHDC V5 Bitrate Fix — 0.4.0-native
 
-This optional LSPosed module does not modify Settings.apk or the Bluetooth stack configuration.
+This LSPosed module performs two runtime tasks on the validated Xiaomi build:
+• Settings: maps the five LHDC V5 quality-menu rows to the codec quality indices.
+• Bluetooth: loads a native helper into com.android.bluetooth and applies the QTI zero-limit correction only when the target library identity, mapped image size, and all eight original instruction words match the validated build.
+
+The native patch changes memory in the Bluetooth process only. It does not replace a system library and is automatically lost when the Bluetooth process restarts. On an unsupported library or any guard mismatch, it fails closed without writing.
 
 Activation:
 1. Install this APK as a normal Android application.
-2. Open LSPosed Manager → Modules → LHDC V5 Bitrate Fix.
-3. Enable the module and select both com.android.settings and com.android.bluetooth in Scope.
-4. Force-stop Settings and Bluetooth from LSPosed Manager, or reboot.
-
-Settings diagnostics:
-• menu ConfigStore writes and the corrected LHDC index
-• createCodecConfig result
-• actual BluetoothA2dp.setCodecConfigPreference call, its codecSpecific1 value and caller stack
-
-Bluetooth diagnostics (read-only):
-• A2dpService.setCodecConfigPreference request
-• A2dpCodecConfig selectable-capability check and current/requested configs
-• A2dpNativeInterface request passed to native
-• A2dpStateMachine incoming and resulting codec configurations
+2. Enable it in LSPosed Manager.
+3. Select com.android.settings and com.android.bluetooth in Scope.
+4. Restart the Bluetooth process or reboot.
 
 Mapping:
 256 → LHDC index 3 (0x8003)
@@ -30,5 +23,5 @@ Mapping:
 900 → LHDC index 7 (0x8007)
 Auto → LHDC index 9 (0x8009)
 
-This is an experimental diagnostics build. A selected menu row or a ConfigStore value does not prove that the encoder is transmitting at that bitrate. Confirm the Settings API request, Bluetooth service/native handoff, resulting codec state, and encoder runtime bitrate.</string>
+Verbose Java diagnostics are disabled by default. They can be enabled in the source for a focused investigation. A successful patch and codec configuration are not, by themselves, an independent measurement of over-the-air media throughput.</string>
 </resources>

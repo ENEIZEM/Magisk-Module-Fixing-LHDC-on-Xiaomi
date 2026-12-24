@@ -36,6 +36,8 @@ import java.util.Set;
 public final class LhdcBitrateHook implements IXposedHookLoadPackage {
     private static final String TAG = "[LHDC-V5-Bitrate-Fix]";
     private static final String LOG_TAG = "LHDC-V5-Bitrate-Fix";
+    // Set true only when collecting a focused diagnostic log.
+    private static final boolean VERBOSE_LOGGING = false;
     private static final String SETTINGS_PACKAGE = "com.android.settings";
     private static final String BLUETOOTH_PACKAGE = "com.android.bluetooth";
     private static final String SETTINGS_BT_PREFIX =
@@ -86,13 +88,28 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
         }
 
         if (isSettings) {
-            log("supported sweet build detected in Settings");
+            logAlways("Settings mapping enabled for the supported ROM");
             installClassLoadObservers();
             probeSettingsClasses(lpparam.classLoader, "handleLoadPackage");
-            installSettingsA2dpRequestHook(lpparam.classLoader);
+            if (VERBOSE_LOGGING) {
+                installSettingsA2dpRequestHook(lpparam.classLoader);
+            }
         } else {
-            log("supported sweet build detected in Bluetooth");
-            installBluetoothDiagnostics(lpparam.classLoader);
+            logAlways("Bluetooth native helper startup");
+            loadNativeHelper();
+            if (VERBOSE_LOGGING) {
+                installBluetoothDiagnostics(lpparam.classLoader);
+            }
+        }
+    }
+
+    private static void loadNativeHelper() {
+        try {
+            System.loadLibrary("lhdc_qti_native");
+            logAlways("Native helper library loaded; QTI patch waits for the guarded target library");
+        } catch (Throwable t) {
+            logAlways("Native helper load failed closed: " + t.getClass().getSimpleName()
+                    + ": " + String.valueOf(t.getMessage()));
         }
     }
 
@@ -226,9 +243,8 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
             installConfigStoreHook(targetClass);
         }
 
-        if (name.endsWith(CONTROLLER_SUFFIX)
-                || name.endsWith("BluetoothQualityDialogPreferenceController")) {
-            installControllerHook(targetClass);
+        if (VERBOSE_LOGGING && (name.endsWith(CONTROLLER_SUFFIX)
+                || name.endsWith("BluetoothQualityDialogPreferenceController"))) {
             installWriteConfigurationDiagnostics(targetClass);
         }
     }
@@ -291,7 +307,9 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
         if (!foundSetter) {
             log("ConfigStore setter not found in hierarchy of " + targetClass.getName());
         }
-        installCreateCodecConfigDiagnostics(targetClass);
+        if (VERBOSE_LOGGING) {
+            installCreateCodecConfigDiagnostics(targetClass);
+        }
     }
 
     private static void installCreateCodecConfigDiagnostics(Class<?> targetClass) {
@@ -324,75 +342,6 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
                     log("failed to hook createCodecConfig " + method + ": " + t);
                 }
             }
-        }
-    }
-
-    private static void installControllerHook(Class<?> targetClass) {
-        boolean foundReader = false;
-        for (Class<?> current = targetClass; current != null; current = current.getSuperclass()) {
-            for (Method method : current.getDeclaredMethods()) {
-                if (!"getCurrentA2dpSettingIndex".equals(method.getName())
-                        || method.getReturnType() != int.class) {
-                    continue;
-                }
-
-                Class<?>[] params = method.getParameterTypes();
-                if (params.length != 1 || !CODEC_CONFIG_CLASS.equals(params[0].getName())) {
-                    continue;
-                }
-
-                foundReader = true;
-                if (!markHooked(method)) {
-                    continue;
-                }
-
-                try {
-                    XposedBridge.hookMethod(method, new XC_MethodHook() {
-                        @Override
-                        protected void afterHookedMethod(MethodHookParam param) {
-                            if (param.args == null || param.args.length != 1
-                                    || param.args[0] == null) {
-                                log("getCurrentA2dpSettingIndex AFTER: null codec config");
-                                return;
-                            }
-
-                            try {
-                                Object raw = XposedHelpers.callMethod(
-                                        param.args[0], "getCodecSpecific1");
-                                Object codecType = XposedHelpers.callMethod(
-                                        param.args[0], "getCodecType");
-                                if (!(raw instanceof Number)) {
-                                    log("readback: unexpected codecSpecific1 type " + raw);
-                                    return;
-                                }
-
-                                long codecSpecific1 = ((Number) raw).longValue();
-                                Object original = param.getResult();
-                                int menuPosition =
-                                        QualityMapping.toMenuPosition(codecSpecific1);
-                                if (menuPosition != QualityMapping.NO_MAPPING) {
-                                    param.setResult(menuPosition);
-                                }
-                                log("getCurrentA2dpSettingIndex AFTER: codecType=" + codecType
-                                        + ", codecSpecific1=0x" + Long.toHexString(codecSpecific1)
-                                        + ", originalRow=" + original
-                                        + ", mappedRow=" + (menuPosition == QualityMapping.NO_MAPPING
-                                        ? "unchanged" : String.valueOf(menuPosition)));
-                            } catch (Throwable t) {
-                                log("reverse mapping failed: " + t);
-                            }
-                        }
-                    });
-                    log("HOOK INSTALLED: " + method.toGenericString());
-                } catch (Throwable t) {
-                    unmarkHooked(method);
-                    log("failed to hook controller reader " + method + ": " + t);
-                }
-            }
-        }
-
-        if (!foundReader) {
-            log("controller reader not found in hierarchy of " + targetClass.getName());
         }
     }
 
@@ -895,6 +844,13 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
     }
 
     private static void log(String message) {
+        if (!VERBOSE_LOGGING) {
+            return;
+        }
+        logAlways(message);
+    }
+
+    private static void logAlways(String message) {
         XposedBridge.log(TAG + " " + message);
         Log.i(LOG_TAG, message);
     }
