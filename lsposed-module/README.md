@@ -14,7 +14,7 @@ A separate Android APK module for the tested Redmi Note 12 Pro 4G build. It is n
 
 The module checks the target build before enabling its hooks. Its recommended LSPosed scope includes both `com.android.settings` and `com.android.bluetooth`.
 
-## What it fixes
+## Module responsibilities and current build boundary
 
 The OEM Settings controller uses the selected menu row position as the LHDC quality index. For this ROM, the menu-to-codec mapping is:
 
@@ -26,7 +26,7 @@ The OEM Settings controller uses the selected menu row position as the LHDC qual
 | 900 kbit/s | 7 | `0x8007` |
 | Auto | 9 | `0x8009` |
 
-The reverse mapping is implemented in the source, but the current runtime log shows that its reader hook is not found on the target Settings controller. Reverse UI readback is therefore not yet runtime-verified.
+The reverse mapping is implemented in source, but the reader hook was not found on this ROM's Settings controller. Reverse UI readback is therefore not yet runtime-verified. Forward mapping and reverse UI readback are parts of one Settings-mapping feature; both directions must not be described as runtime-verified.
 
 ## Installation and scope
 
@@ -44,9 +44,9 @@ The `0.3.0-diagnostics` APK was installed and tested on the target phone.
 
 - Selecting 256 at 23:11:40.681 mapped `0x8000 → 0x8003`. Bluetooth then reported active `0x8003`; the HCI media stream changed from 427-byte packets at 10-ms cadence to 671-byte packets at 20-ms cadence, consistent with roughly 260 kbit/s. The A2DP state log recorded STOPPED then STARTED about one second later.
 - Selecting 900 at 23:11:50.671 mapped the Settings value `0x8003 → 0x8007`. The value `0x8007` reached BluetoothA2dp, A2dpService, A2dpCodecConfig and A2dpNativeInterface. The Java/JNI wrapper returned `true`.
-- The next active codec-config event nevertheless reported `0x8003`. HCI packet size/cadence remained unchanged, and the final dump reported `LOW_256 / 256000`. QTI native logs also show encoder maximum `LHDCV5_QUALITY_HIGH` while the current target is `LHDCV5_QUALITY_LOW3`; these are separate parameters, and the numeric Kbps value of LOW3 is not yet established for this build.
+- In the Java-only test, the next active codec event still reported `0x8003`; HCI packet size/cadence remained unchanged, and the dump reported `LOW_256 / 256000`. A separate Frida in-memory test (not an APK feature) later corrected QTI normalization: encoder setters received max=7, min=0 and target=7, all with status 0. A separate dump reported active `codecSpecific1=0x8007`, `HIGH_900 / 900000`.
 
-**Conclusion:** the forward Settings mapping and Java-side request submission are verified. The optional module performs that part of its job. It does **not** make the encoder switch to 900 kbit/s on this ROM: the active configuration remains LOW_256. The responsible downstream component is not yet identified; the logs do not prove that the headset rejected the request.
+**Conclusion:** the current APK confirms the Settings-mapping feature only. Native zero-limit normalization has been localized and runtime-tested separately through Frida on the already whitelist-patched ARM64 QTI library, but it is **not yet integrated into the APK**. Integration would require a native/JNI helper inside `com.android.bluetooth`, guarded by SHA/build/ABI and eight byte checks, and triggered after QTI loads but before the first normalizer call. The QTI-reported `900000` agrees with active `0x8007`, but post-patch HCI/RTP throughput has not been independently measured; 1 Mbps has not been tested.
 
 See the full [runtime diagnostics report](../docs/LSPOSED_RUNTIME_DIAGNOSTICS.md) and [native bitrate investigation](../docs/NATIVE_BITRATE_INVESTIGATION.md).
 
@@ -59,8 +59,8 @@ See the full [runtime diagnostics report](../docs/LSPOSED_RUNTIME_DIAGNOSTICS.md
 ## Safety and rollback
 
 - Settings and Bluetooth hooks are limited to the exact tested device/build.
-- Bluetooth hooks are observational; they do not force encoder internals or alter callback values.
-- The module does not modify or re-sign Settings.apk, vendor files, audio-policy XML, VINTF, offload properties or native encoder memory.
+- Bluetooth hooks in the current APK are observational; they do not force encoder internals or alter callback values.
+- The current APK does not modify or re-sign Settings.apk, vendor files, audio-policy XML, VINTF, offload properties or native encoder memory. The Frida runtime patch is a separate diagnostic script, not part of this APK.
 - To roll back, disable the module in LSPosed Manager and force-stop Settings/Bluetooth or reboot.
 
 This is a debug-signed diagnostic build, not a stable public release. A future APK signed with a different debug key may require uninstalling the previous debug build before installing it.

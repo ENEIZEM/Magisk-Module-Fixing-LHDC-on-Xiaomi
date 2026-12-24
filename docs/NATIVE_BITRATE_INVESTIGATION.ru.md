@@ -1,4 +1,4 @@
-**Языки**: Русский (основной отчёт). Английское резюме: [NATIVE_BITRATE_INVESTIGATION.md](NATIVE_BITRATE_INVESTIGATION.md).
+**Языки**: [English summary](NATIVE_BITRATE_INVESTIGATION.md) | [Русский отчёт](NATIVE_BITRATE_INVESTIGATION.ru.md)
 
 # Исследование native-цепочки LHDC V5 и фактического битрейта
 
@@ -16,11 +16,13 @@
 
 ## 2. Подтверждённое состояние
 
-**Исправлено и подтверждено:** прямое преобразование пункта меню Settings в vendor-индекс качества LHDC. LSPosed отправляет для выбора 900 кбит/с **codecSpecific1=0x8007**, и это значение доходит через Android Bluetooth Java API до A2dpNativeInterface. JNI-обёртка возвращает **true**.
+**Java mapping исправлен и runtime-проверен:** выбор строки 900 кбит/с преобразуется в `codecSpecific1=0x8007`; значение проходит через BluetoothA2dp, A2dpService, A2dpCodecConfig и A2dpNativeInterface. Возврат `true` из JNI подтверждает приём вызова обёрткой, но сам по себе не подтверждает применение битрейта.
 
-**Не исправлено:** после запроса 900 следующее событие активной конфигурации по-прежнему содержит **codecSpecific1=0x8003**. В пассивном диагностическом logcat QTI выбирает максимальный режим **HIGH (900 Kbps)**, однако одновременно вызывает encoder setter целевого режима с **LHDCV5_QUALITY_LOW3**. Значит, проблема больше не находится в начальном Java-маппинге Settings; исследовать нужно native-конвертацию QTI и параметры, передаваемые в V5 encoder.
+**Причина native-нормализации локализована:** QTI сравнивал внутренний quality index со значениями max/min lookup tables без учёта внутреннего смещения `+4`. Для peer capabilities с нулевыми P7 min/max fields это приводило к clamp запроса 900 кбит/с до индекса 3. Исправленная таблица была проверена временным Frida in-memory patch на активной ARM64 `libbluetooth_qti.so`.
 
-**Не доказано:** что запрос отклоняют именно наушники. Возврат true из Java/JNI API также не доказывает применение режима. Не следует считать значение в меню, isSelectable=true, выбранный maximum cap или успешный JNI return доказательством фактического битрейта.
+**Результат runtime-теста:** после патча QTI вызвал encoder setters с `max=7`, `min=0`, `target=7`; все три вызова вернули status 0. Отдельный `dumpsys bluetooth_manager` сообщил активный `codecSpecific1=0x8007`, `HIGH_900` и `900000`.
+
+**Границы подтверждения:** Frida изменила только память процесса Bluetooth; постоянная библиотека и текущий LSPosed APK не менялись. QTI-reported state и активная Bluetooth-конфигурация согласованы, но независимое измерение фактической скорости нового медиапотока ещё не выполнено. Режим 1 Мбит/с не проверялся.
 
 ## 3. Как исследовался Settings.apk
 
@@ -288,16 +290,97 @@ adb pull /data/local/tmp/liblhdcv5.so liblhdcv5_device.so
 
 Сначала сохранить SHA-256 исходных файлов, затем извлечь символы/ELF metadata. В предыдущем extraction test chmod 644 завершился Operation not permitted, но adb pull самого скопированного файла работал; менять chmod для такого read-only анализа не требуется. Не загружать proprietary vendor binaries в публичный репозиторий. Сырые HCI/logcat dumps предварительно очищать от адресов, имён устройств и другой приватной metadata.
 
-## 8. Неустановленные детали native-цепочки
+## 8. QTI zero-limit normalization: причина, бинарные изменения и runtime-проверка
 
-Собранные данные подтверждают передачу `0x8007` до `A2dpNativeInterface`, последующий активный `codecSpecific1=0x8003` и отдельные вызовы encoder API для максимального и текущего целевого битрейта. При этом пока не определены:
+### 8.1. Peer P7 и смысл нулевых ограничений
 
-- точный участок `libbluetooth_qti.so`, который связывает входящий `codecSpecific1` с аргументом `lhdcv5BT_set_bitrate`;
-- соответствие enum `LHDCV5_QUALITY_LOW3` и `LHDCV5_QUALITY_LOW4` числовому битрейту именно этой версии encoder;
-- происхождение повторного активного события `0x8003` — результат native-нормализации, отдельного codec callback или повторной конфигурации;
-- связь между target/max/min setters, ABR adjustment и значением, возвращаемым `lhdcv5BT_get_bitrate`.
+В сохранённом HCI capability response LHDC V5 поле P7 равно `0x06`: биты верхнего и нижнего bitrate limits не задают явного ограничения. Для исследуемого QTI build нулевой max означает отсутствие верхнего ограничения (до index 8 / 1000 кбит/с), а нулевой min — отсутствие нижнего ограничения (index 0 / 64 кбит/с). Это не означает, что encoder должен всегда работать на 1000 кбит/с: нули описывают границы допустимого диапазона, а не текущую цель.
 
-Эти вопросы требуют сопоставления native call sites и runtime-аргументов. Сам факт экспорта функций или наличия строк в ELF не раскрывает порядок вызовов, сигнатуры и семантику enum.
+Внутренняя нормализация QTI хранит качество в шкале со смещением `+4`. При запросе index 7 значение `x24=11`. Старые max/min lookup thresholds были заданы в обычной шкале индексов, но сравнивались с `x24` без приведения шкал. При нулевом max lookup возвращал `x25=7`; сравнение `11 > 7` приводило к записи index 3 / `0x8003` в сохранённую user config. Так запрос 900 кбит/с ограничивался до LOW_256 ещё до передачи target в encoder.
+
+### 8.2. Runtime-структура и подтверждённая точка clamp
+
+Read-only Frida trace на проверенной ARM64 `libbluetooth_qti.so` зафиксировал один активный QTI config object:
+
+- `object+0xc8` — active `codecSpecific1`;
+- `object+0x1c8` — saved user `codecSpecific1`;
+- `object+0x208` — secondary config;
+- `x24=11` — quality index 7 со внутренним смещением +4;
+- max clamp записывал `0x8003` в saved user config на VA `0x490944`;
+- после clamp min lookup возвращал 0; затем saved user config копировалась в active config.
+
+Вход normalization содержал saved user value `0x8007`, тогда как active config до clamp оставался `0x8003`. Это связывает входящий запрос с точным clamp-условием, а не только с последующим callback.
+
+### 8.3. Коррекция lookup tables
+
+Исправление меняет 8 инструкций ARM64 в QTI caller-side library. Новые пороги приведены к внутренней шкале `index+4`:
+
+| Поле P7 | Код поля | Corrected threshold |
+|---|---:|---:|
+| Max | 0x00 | 12 — no upper cap / 1000 |
+| Max | 0x10 | 9 — 400 |
+| Max | 0x20 | 10 — 500 |
+| Max | 0x30 | 11 — 900 |
+| Min | 0x00 | 4 — no lower floor / 64 |
+| Min | 0x40 | 5 — 128 in this firmware |
+| Min | 0x80 | 7 — 256 |
+| Min | 0xC0 | 9 — 400 |
+
+Точные byte replacements и соответствие ELF VA/file offset вынесены в [карту native-библиотек](NATIVE_LIBRARY_MAP.ru.md), чтобы не дублировать бинарную карту здесь. Таблица bitrate в `liblhdcv5.so` не менялась: 48-kHz backend table уже содержит 900 и 1000 кбит/с.
+
+### 8.4. Проверка на stock и whitelist-patched QTI binary
+
+Сравнение offline ELF из приватного исследовательского репозитория показало:
+
+- stock ARM64 `libbluetooth_qti.so`: SHA-256 `4fb92ba550d1287224a489ddc89ffa27f8000cb883eb2358c7d09376c64a3734`;
+- whitelist-patched ARM64 library: SHA-256 `6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14`;
+- размер обоих файлов: 6,980,240 bytes;
+- различаются ровно 4 bytes в диапазоне `0x48E228–0x48E22B` — существующий whitelist patch;
+- исходные 8 инструкций zero-limit patch sites побайтно одинаковы в stock и whitelist-patched binaries.
+
+Следовательно, известные zero-limit patch offsets и исходные instruction bytes присутствуют в обеих сравниваемых ARM64 копиях. Это не доказывает runtime-поведение stock библиотеки: все runtime Frida tests до сих пор выполнялись на уже whitelist-patched библиотеке.
+
+Расчётные SHA-256 для офлайн-кандидатов после добавления тех же 8 zero-limit replacements:
+
+| Вариант | SHA-256 после zero-limit patch | Статус |
+|---|---|---|
+| stock + zero-limit patch | `152e6f8365e6d5d64a67e510a677f187385340a46af2ba988f67bf8143a2779b` | Вычислен по stock sample; не установлен и не runtime-tested |
+| whitelist patch + zero-limit patch | `6bdf15cd260af4485c036e043ac89e1347373fd7882b1ff0e91e2392bc5a5727` | Офлайн-кандидат; не установлен и не runtime-tested |
+
+Нельзя утверждать, что zero-limit correction проверен на немодифицированном runtime QTI. В текущем тесте whitelist patch оставался необходимой базовой частью конфигурации, позволяющей LHDC V5 software path работать на этом устройстве.
+
+### 8.5. Временная runtime-проверка в памяти процесса
+
+`tools/frida/lhdc_qti_zero_limit_runtime_test.js` проверяет ARM64 process, размер QTI module `0x7d4000` и все 8 исходных instruction words до записи. Скрипт отказывается при неожиданном или смешанном наборе байтов, использует `Memory.patchCode`, затем проверяет все 8 замен. Он не записывает файл на диск и не меняет Android-разделы; перезапуск `com.android.bluetooth` или reboot возвращает исходный код в памяти.
+
+После успешной проверки Frida hooks зафиксировали:
+
+| Encoder API | Полученный index | Return status |
+|---|---:|---:|
+| `lhdcv5BT_set_max_bitrate` | 7 | 0 |
+| `lhdcv5BT_set_min_bitrate` | 0 | 0 |
+| `lhdcv5BT_set_bitrate` | 7 | 0 |
+
+Отдельный Bluetooth dump после переключения на 900 сообщил `mCodecSpecific1=32775 (0x8007)`, `Current Codec: LHDC V5`, `mIsPlaying=true`, а QTI state — `HIGH_900` и `900000`. В A2DP history codec config стал `0x8007`; audio state перезапустился между STOPPED и STARTED с паузой около 879 ms. Это согласуется с короткой перенастройкой потока.
+
+**Что доказано:** исправленная нормализация пропускает запрос 900 до V5 encoder target setter; setter возвращает status 0; активная Bluetooth codec config и QTI-reported bitrate state становятся HIGH_900 / 900000.
+
+**Что ещё не доказано:** фактический медиапоток после этого теста не измерен отдельным HCI/RTP packet-rate capture; `get_bitrate` не был hooked в той же сессии, а 1-Mbit/s mode не проверялся. Поэтому результат не следует описывать как окончательно измеренный wire bitrate 900 кбит/с.
+
+### 8.6. Граница LSPosed и Magisk
+
+Java/Xposed API не перехватывает произвольные C/C++ функции и не может сам по себе записать native instruction patch. Включение этого исправления в LSPosed APK возможно через отдельный JNI/NDK helper, работающий внутри `com.android.bluetooth`, но он должен:
+
+- дождаться загрузки точной `libbluetooth_qti.so` и выполнить patch до первого вызова normalization;
+- проверять целевое устройство/build, ABI, SHA-256 либо иные достаточно строгие build identifiers;
+- проверить все 8 исходных instruction words до записи и все 8 новых после записи;
+- корректно менять protection flags страницы кода, очищать instruction cache и восстанавливать исходные permissions;
+- обрабатывать повторный вызов, partial state, ошибки загрузки и безопасный отказ;
+- поддерживать как stock SHA, так и whitelist-patched SHA только после отдельной проверки.
+
+Текущий APK LSPosed содержит Java mapping и диагностические hooks, но **не содержит** native helper и не выполняет zero-limit patch. Тестовый Frida script — отдельный инструмент и не является частью APK.
+
+Базовый Magisk ZIP продолжает отвечать за три системных исправления: Xiaomi feature flag, Qualcomm LHDC V5 whitelist и QTI A2DP audio-policy routing. LSPosed не заменяет эти системные prerequisites. Его native in-memory patch, если будет реализован и проверен, может работать совместно с Magisk overlay: whitelist patch находится по offset `0x48E228`, а 8 zero-limit patch sites — в других диапазонах того же QTI ELF.
 
 
 ## 9. Источники и связанные материалы
@@ -310,7 +393,7 @@ adb pull /data/local/tmp/liblhdcv5.so liblhdcv5_device.so
 - В `classes2.dex` исследованы Smali-классы `BluetoothLHDCAudioQualityPreferenceController` и `BluetoothA2dpConfigStore` системного `Settings.apk`.
 - Публичный ориентир Savitech/AOSP V5 encoder source изучался только как сравнительный reference; он не доказывает полное совпадение с proprietary Qualcomm build. При расхождении приоритет имеют точный runtime binary и logs этого устройства.
 
-## 10. Уточнение по новому live dump и числовому bitrate (23.12.2026)
+## 10. Числовые индексы и backend bitrate table при 48 kHz
 
 Новый Bluetooth dump подтверждает, что для этой прошивки при 48 kHz:
 - active codecSpecific1 0x8003;
@@ -326,10 +409,10 @@ adb pull /data/local/tmp/liblhdcv5.so liblhdcv5_device.so
 
 Повторяемый read-only анализ выполняется через [tools/inspect_bt_dump.py](../tools/inspect_bt_dump.py); ELF metadata/disassembly — через [tools/inspect_elf.py](../tools/inspect_elf.py) и llvm-objdump. Исходный Bluetooth dump и proprietary binaries в репозиторий не добавлялись.
 
-### Дополнение: backend lookup table 48 kHz
+### Backend lookup table 48 kHz
 
 Статически извлечённый g_bitrate_table_48k в backend liblhdcv5.so содержит индекс 3 → 256 и индекс 4 → 320 (единицы таблицы — kbit/s). Это согласуется с живыми dumpsys captures LOW_256 / 256 kbit/s и LOW_320 / 320 kbit/s. Таблица является build-specific справочным массивом, не заменяет runtime readback и не доказывает идентичное поведение при другой частоте дискретизации. Повторное извлечение: [tools/extract_elf_tables.py](../tools/extract_elf_tables.py).
-## Capture от 24.12.2026: capabilities не равны активному bitrate
+## 11. Peer capabilities и активная конфигурация
 
 Новый dumpsys показывает, что во всех сохранённых событиях активного mCodecConfig LHDC V5 поле mCodecSpecific1 равно 0x8003, а отдельные mCodecsLocalCapabilities и mCodecsSelectableCapabilities содержат 0x8004. Активный encoder state — LOW_256 / 256000 при 48 kHz / 24 bit / stereo. Следовательно, 0x8004 в capabilities не является доказательством работы на 320 kbit/s; это только доступный профиль.
 
@@ -342,7 +425,7 @@ adb pull /data/local/tmp/liblhdcv5.so liblhdcv5_device.so
 Не менять таблицу g_bitrate_table_48k только ради установки 900: она содержит валидные entries, включая индекс 3 → 256 и индекс 7 → 900. Сейчас неизвестно, на каком native этапе запрос 900 превращается в активный 0x8003; точное место патча ещё не доказано.
 
 
-## Runtime maps от 24.12.2026 и адреса encoder API
+## 12. Runtime maps и адреса encoder API
 
 Новый /proc/19024/maps подтверждает, что в одном процессе com.android.bluetooth одновременно отображены libbluetooth_qti.so, libbluetooth_qti_jni.so, liblhdcv5BT_enc.so и liblhdcv5.so.
 
@@ -380,11 +463,11 @@ adb shell dumpsys bluetooth_manager > lhdc_after_native_trace.txt
 
 PID обновлять, если Bluetooth service перезапускался. Скрипт не меняет arguments, return values, память или бинарные файлы. Ошибка attach либо отсутствие экспорта — ошибка instrumentation, а не доказательство отсутствия API.
 
-### Как трактовать результат
+### Как трактовать результат и ограничения
 
-1. Если set_bitrate получает index 3, а get_bitrate сразу после запроса 900 возвращает 256000, это подтверждает, что QTI передаёт encoder target 256. Следует искать узкий caller-side branch в libbluetooth_qti.so, который формирует target для запроса 0x8007.
-2. Если set_bitrate сначала получает index 7 / 900, но после adjust_bitrate или повторного setter get_bitrate возвращает 256000, проблема находится в последующем ABR/adjust path, а не в первоначальном преобразовании запроса.
-3. Если get_bitrate стабильно возвращает 900000, а Android active config остаётся 0x8003, encoder уже работает на 900, а stale/mismatched codec-status callback нужно исследовать отдельно. Encoder в таком сценарии патчить нельзя.
+Предыдущие read-only trace scripts помогли проследить config lifecycle, user config, peer P7 parsing и нормализацию. Их назначение и точные ссылки описаны в [tools/README.md](../tools/README.md) и [tools/README.ru.md](../tools/README.ru.md). Итоговая проверка изменила только память текущего Bluetooth process; это не постоянный binary patch.
 
-Не подменять глобально все вызовы index 3 на 7: это затронет штатный выбор 256 кбит/с и потенциально Auto/ABR. Постоянный бинарный патч допустим только после определения QTI call site и условия, позволяющего ограничить исправление запросом 0x8007. Новый патч нужно объединить с уже работающим whitelist-патчем, добавить проверку исходного и итогового SHA-256 и сохранить systemless rollback. Текущие tools/patch_whitelist.py и magisk-module/customize.sh выполняют только whitelist-патч и пока не подготовлены к другому бинарному изменению.
+Нельзя заменять все вызовы target index 3 на 7: это нарушит выбор 256 кбит/с и потенциально Auto/ABR. Исправление меняет только таблицы нормализации peer min/max limits и сохраняет явные ограничения. Офлайн-патчер для этой коррекции пока не интегрирован в Magisk installer или LSPosed APK.
+
+Чтобы считать результат полным end-to-end доказательством, требуется согласовать native `get_bitrate` readback и независимый packet-level measurement после исправления. Затем отдельно проверить index 8 / 1 Мбит/с. Текущий результат ограничен ARM64 QTI build и не должен переноситься на другую прошивку без новых SHA-256/byte-signature checks.
 

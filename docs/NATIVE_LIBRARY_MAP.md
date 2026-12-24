@@ -133,17 +133,83 @@ LSPosed diagnostic records show:
 
 The Java mapping is fixed and the request reaches the native interface, but the active codec configuration does not transition to `0x8007`. A `true` return from the JNI/API wrapper is not proof that the encoder changed bitrate.
 
-## Unresolved parts of native codec configuration
+## Confirmed QTI zero-limit normalization behavior
 
-QTI exposes `A2DP_VendorAdjustCodecLhdcV5` and `A2dpLhdcToHalConfig` functions, while the V5 encoder API exposes separate setters for target, maximum and minimum bitrate plus adjustment and readback functions. Runtime logs show a 900-kbit/s request with maximum `LHDCV5_QUALITY_HIGH`, current target `LHDCV5_QUALITY_LOW3` and a subsequent active Android codec event of `0x8003`.
+Read-only Frida traces localized the clamp to the ARM64 `libbluetooth_qti.so` image:
 
-The available evidence does not establish:
-- how incoming `codecSpecific1` and QTI quality mode map to the target setter argument;
-- the fixed Kbps meaning of `LOW3` and `LOW4` for this binary;
-- which native stage or callback produces the active `0x8003` after `0x8007` is submitted;
-- the order and conditions of target/max/min setters and ABR adjustment.
+- `lhdc_qti_config_trace.js` traced the parser callback, codec-info parsing and P7/quality-word reads.
+- `lhdc_qti_source_trace.js` distinguished the stored configuration from the peer-derived P7 value.
+- `lhdc_qti_user_config_trace.js`, `lhdc_qti_setter_trace.js` and `lhdc_qti_lifecycle_trace.js` traced user config, active objects, vtable slots and config-copy behavior.
+- `lhdc_qti_mutation_trace.js` observed peer parsing and user/active config mutation.
+- `lhdc_qti_normalize_trace.js` traced normalization entry, both clamp branches, stores and copy-back.
 
-The exported functions and string references identify relevant interfaces, but do not by themselves establish the native call graph, arguments or control flow.
+The active QTI config object uses `object+0xc8` for active codecSpecific1, `object+0x1c8` for the saved user value and `object+0x208` for a secondary config. At normalization entry the saved user value was `0x8007`, active was `0x8003`, and `x24=11` (quality index 7 plus the internal +4 offset). For a zero P7 maximum, the old lookup returned `x25=7`; comparing 11 against 7 caused QTI to write `0x8003` into the saved user config at VA `0x490944`. The normalized saved configuration was then copied to the active configuration.
+
+Zero P7 fields mean that no min/max bound is specified. The corrected thresholds in the internal index+4 scale are:
+
+| P7 max field | Threshold | Meaning |
+|---:|---:|---|
+| 0x00 | 12 | no upper cap / 1000 |
+| 0x10 | 9 | max 400 |
+| 0x20 | 10 | max 500 |
+| 0x30 | 11 | max 900 |
+
+| P7 min field | Threshold | Meaning on this firmware |
+|---:|---:|---|
+| 0x00 | 4 | no lower floor / 64 |
+| 0x40 | 5 | min 128 |
+| 0x80 | 7 | min 256 |
+| 0xC0 | 9 | min 400 |
+
+### Eight ARM64 instruction replacements
+
+The following bytes are for the exact QTI ELF with SHA-256 `6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14`. In this ELF, the PT_LOAD segment covering the target range has matching p_offset and p_vaddr, so these VA values also equal file offsets. This is specific to this ELF and must not be generalized.
+
+| ELF VA / file offset | Old bytes | New bytes | Purpose |
+|---:|---|---|---|
+| 0x4908f8 | `e9 a0 80 52` | `89 21 81 52` | max table low half |
+| 0x4908fc | `c9 e0 a0 72` | `49 61 a1 72` | max table high half |
+| 0x49090c | `19 09 00 12` | `19 0d 00 12` | max lookup mask: 7 → 15 |
+| 0x490918 | `08 09 40 92` | `08 0d 40 92` | max clamp mask: 7 → 15 |
+| 0x490954 | `09 20 80 52` | `89 a0 80 52` | min table low half |
+| 0x490958 | `69 a0 a0 72` | `e9 20 a1 72` | min table high half |
+| 0x490968 | `19 09 00 12` | `19 0d 00 12` | min lookup mask: 7 → 15 |
+| 0x490974 | `08 09 40 92` | `08 0d 40 92` | min clamp mask: 7 → 15 |
+
+### Stock versus whitelist-patched QTI binary
+
+The private research repository contains stock ARM64 `libbluetooth_qti.so` and `qti64_patched.so` comparison copies. A bytewise comparison found that they have the same size (6,980,240 bytes) and differ in exactly four bytes at `0x48E228–0x48E22B`, the existing whitelist patch. All eight zero-limit instruction sites are byte-identical in the stock and whitelist-patched copies.
+
+Therefore, the original bytes and known offsets for the zero-limit correction are present in both comparison ELF files. However, the runtime Frida test was run only on the already whitelist-patched library; stock-runtime behavior has not been tested.
+
+Calculated offline output hashes after applying the eight replacements:
+
+| Variant | SHA-256 after zero-limit patch | Status |
+|---|---|---|
+| stock + zero-limit patch | `152e6f8365e6d5d64a67e510a677f187385340a46af2ba988f67bf8143a2779b` | Calculated from stock sample; not installed or runtime-tested |
+| whitelist patch + zero-limit patch | `6bdf15cd260af4485c036e043ac89e1347373fd7882b1ff0e91e2392bc5a5727` | Offline candidate; not installed or runtime-tested |
+
+### Runtime evidence and limits
+
+`lhdc_qti_zero_limit_runtime_test.js` checks the ARM64 process, expected QTI module size `0x7d4000`, and all eight original instruction words before writing. It refuses unexpected or mixed byte states, uses Frida `Memory.patchCode`, and verifies all eight replacements. It changes only the loaded process image; it does not write a library file or Android partition. Restarting `com.android.bluetooth` or rebooting restores the original mapped code.
+
+After the patch, encoder hooks recorded `set_max_bitrate(index=7)`, `set_min_bitrate(index=0)` and `set_bitrate(index=7)`; all three returned status 0. A separate Bluetooth dump then reported active `codecSpecific1=0x8007`, `HIGH_900`, `900000` and playback active.
+
+The active runtime test used the whitelist-patched ARM64 library. The stock+patch candidate has not been installed or tested. No ARM32 zero-limit patch has been developed or validated. The 48-kHz backend table in `liblhdcv5.so` was not modified; it already contains 900 and 1000.
+
+## Interpretation limits and integration boundary
+
+- The active configuration and QTI-reported state agree on HIGH_900 / 900000 after the Frida test. A separate post-patch HCI/RTP packet-throughput measurement has not yet been made.
+- The 1-Mbit/s mode has not been tested.
+- The current LSPosed APK contains Java mapping and diagnostic hooks; it does not contain a native/JNI helper and does not apply the eight-instruction patch.
+- Integrating the correction in LSPosed would require a helper inside `com.android.bluetooth` that waits until the exact QTI library is loaded and applies the patch before the normalizer is first called. It must validate build identity/SHA, ABI and all instruction bytes, handle page protections and instruction-cache synchronization, verify the result, be idempotent and fail closed.
+- The base Magisk package still provides three prerequisites: Xiaomi feature flag, Qualcomm LHDC V5 whitelist and QTI A2DP audio-policy routing. LSPosed does not replace these. Its future process-memory patch would modify eight code sites distinct from the Magisk whitelist change at `0x48E228`.
+- `isSelectable=true` and JNI return `true` do not independently prove a bitrate.
+- ELF VA, file offset and process runtime address are distinct concepts; runtime address depends on load bias/ASLR.
+- Do not modify the backend `g_bitrate_table_48k`: it already includes 900 and 1000.
+
+See the [native bitrate investigation](NATIVE_BITRATE_INVESTIGATION.md), [Frida tools README](../tools/README.md) and [log findings](LOG_FINDINGS.md).
+
 ## Interpretation limits
 
 - `isSelectable=true` is an Android capability check, not confirmation that a specific encoder bitrate became active.

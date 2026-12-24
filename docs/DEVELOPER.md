@@ -53,7 +53,7 @@ The headset advertised LHDC V5 in addition to SBC and AAC. The Qualcomm Bluetoot
 | ARM64 | `system/system_ext/lib64/libbluetooth_qti.so` | `0x48E228` | `CSET W0, EQ` → `MOV W0, #1` | `4fb92ba550d1287224a489ddc89ffa27f8000cb883eb2358c7d09376c64a3734` | `6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14` |
 | ARM32 Thumb | `system/system_ext/lib/libbluetooth_qti.so` | `0x2EB9C2` | boolean return → `MOVS R0,#1; NOP; NOP` | `6c4c024a61c652fed253f435e141498b848c8db52f861011733068f8e1b0948e` | `a3bc3adb4f7c17917638a3cf4d12a352489fa9c08fd7389b2783c02e435d2dff` |
 
-The patcher refuses files with unknown source hashes, checks bounds and verifies the final hashes. Do not copy offsets to another build.
+The installer does not scan the library for instruction patterns. It compares the complete SHA-256 with a known original/already-patched file, copies the library into a systemless overlay, and applies the fixed-offset change only to the exact stock SHA. It then verifies the resulting SHA-256; unknown files are rejected. This is not a blind replacement with a prebuilt ELF, but it is also not a universal signature scanner: offsets and hashes are specific to this build.
 
 ### Rebuild
 
@@ -106,7 +106,7 @@ The live second row was confirmed as 400 kbit/s. Use the fixed row-to-index mapp
 
 The implementation must change both writeConfigurationValues() and getCurrentA2dpSettingIndex() as a pair. Do not change ConfigStore, the entryValues resource array, codec fields 2–4, offload properties, or encoder internals for this fix.
 
-Deployment is not solved: changing DEX invalidates the APK signature; re-signing with another key is not equivalent to the ROM's platform certificate and may fail package/shared-UID verification or alter privileged behavior. The system Settings APK remains untouched and is not re-signed by this project. A reversible LSPosed runtime hook is now installed and tested: its forward Settings-to-Bluetooth mapping is confirmed, while the actual 900-kbit/s encoder transition remains unresolved. See the runtime diagnostics report.
+Deployment is not solved: changing DEX invalidates the APK signature; re-signing with another key is not equivalent to the ROM's platform certificate and may fail package/shared-UID verification or alter privileged behavior. The system Settings APK remains untouched and is not re-signed by this project. The LSPosed runtime test confirms the forward Settings-to-Bluetooth mapping; the reverse reader hook was not found. The Java-only test did not reach 900 kbit/s before the native correction. A later, separate Frida in-memory test of corrected QTI normalization confirmed active `0x8007` and QTI state `HIGH_900 / 900000`; an independent post-patch media-stream measurement is still pending. See the runtime diagnostics report and native library map.
 
 ## Optional LSPosed add-on
 
@@ -116,15 +116,15 @@ The add-on hooks the Settings ConfigStore setter and codec-config creation path,
 
 ### Runtime result
 
-Runtime testing of build 0.3.0-diagnostics confirmed the following: The 256-kbit/s selection mapped `0x8000 → 0x8003` and changed the active codec and HCI media-stream format. The 900-kbit/s selection mapped `0x8003 → 0x8007`; the value reached BluetoothA2dp, A2dpService, A2dpCodecConfig and A2dpNativeInterface, whose Java/JNI wrapper returned `true`. The following active codec event still reported `0x8003`, and the encoder/dump remained at LOW_256 / 256000 bit/s.
+The Java-only runtime test of build 0.3.0-diagnostics confirmed: the 256-kbit/s selection maps `0x8000` to `0x8003` and changes the active codec/HCI media-stream format; the 900-kbit/s selection maps `0x8003` to `0x8007`, reaches BluetoothA2dp, A2dpService, A2dpCodecConfig and A2dpNativeInterface, and the Java/JNI wrapper returns `true`. Before the QTI normalization correction, the next active event still reported `0x8003` / LOW_256.
 
-This proves that the LSPosed module performs the Settings-side mapping and submits the corrected request. It does not yet achieve a 900-kbit/s stream. The downstream point that restores or selects `0x8003` remains unidentified. The logs do not establish that the headset is responsible.
+A separate Frida in-memory test later corrected eight instructions in QTI normalization inside the Bluetooth process. Setter calls received max=7, min=0 and target=7 (status 0); a separate dumpsys reported active `0x8007` and `HIGH_900 / 900000`. This confirms the native correction for the tested ARM64 patched library, but does not independently measure media-stream throughput. The Frida test is not a feature of the current LSPosed APK.
 
 ### Known hook limitations
 
 The runtime log says the reverse/current-row reader hook was not found in `BluetoothQualityDialogPreferenceController`; reverse UI readback is not yet validated. A diagnostic attempt to hook the abstract base `writeConfigurationValues(int)` also fails, but the concrete controller override is hooked and executes. The abstract base hook adds no coverage because the concrete override is already hooked and executes.
 
-See the [runtime diagnostics report](LSPOSED_RUNTIME_DIAGNOSTICS.md) and the [LSPosed module README](../lsposed-module/README.md). The APK is a debug build; it must remain separate from the base Magisk module until the actual bitrate issue is resolved and verified.
+See the [runtime diagnostics report](LSPOSED_RUNTIME_DIAGNOSTICS.md) and the [LSPosed module README](../lsposed-module/README.md). The current APK remains a separate debug build. It contains Java mapping and diagnostic hooks, but no native/JNI helper for the QTI patch.
 
 ## Sources
 

@@ -1,148 +1,270 @@
+**Languages**: [English summary](NATIVE_BITRATE_INVESTIGATION.md) | [Русский detailed report](NATIVE_BITRATE_INVESTIGATION.ru.md)
+
 # Native LHDC V5 bitrate investigation
 
-This is the English summary of the [detailed Russian report](NATIVE_BITRATE_INVESTIGATION.ru.md).
+## 1. Scope and verified platform
 
-## Verified platform and current result
+- Device: Xiaomi Redmi Note 12 Pro 4G, model `2209116AG`, codename `sweet`.
+- SoC / board: Qualcomm SM7150 / sm6150.
+- OS: Android 13 / SDK 33; HyperOS `V816.0.34.0.THGMIXM`.
+- Bluetooth path: A2DP, LHDC V5 software encoder.
+- Peer: headphones supporting LHDC V5 and up to 1 Mbps on this codec.
 
-Target: Xiaomi Redmi Note 12 Pro 4G, codename sweet, Qualcomm SM7150, Android 13 / SDK 33, HyperOS V816.0.34.0.THGMIXM. The connected headphones support LHDC V5 and advertise up to 1 Mbps on this codec.
+All binary offsets and runtime observations in this report are specific to this build. Do not transfer them to another ROM without re-identifying the exact ELF, ABI, SHA-256, load bias and code bytes.
 
-The Settings-to-codec forward mapping is fixed by the separate LSPosed module. A 900-kbit/s selection is translated to codecSpecific1=0x8007 and reaches BluetoothA2dp, A2dpService, A2dpCodecConfig and A2dpNativeInterface. The JNI wrapper returns true. However, the subsequent active codec event remains codecSpecific1=0x8003. Actual 900-kbit/s operation is not confirmed.
+## 2. Current result and evidence boundary
 
-## Settings APK analysis
+The Settings-to-codec forward mapping is runtime-verified. A separate Frida in-memory test corrected the QTI zero-limit normalization on the already whitelist-patched ARM64 library. After selecting 900 kbit/s:
 
-Settings.apk is /system_ext/priv-app/Settings/Settings.apk (SHA-256 74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1). In MT Manager, classes2.dex was examined using DEX Editor+. Classes:
-- BluetoothLHDCAudioQualityPreferenceController
-- BluetoothA2dpConfigStore
+- encoder setters received max index 7, min index 0 and target index 7; each returned status 0;
+- active Android A2DP configuration became `codecSpecific1=0x8007`;
+- QTI reported `HIGH_900` and `900000` Kbps-field units.
 
-The controller calls findIndexOfValue(), which returns the selected row position (0–4), then ORs it with 0x8000. It does not use the entryValues numeric value as the LHDC quality index. ConfigStore stores and forwards the value unchanged.
+This confirms that the corrected native normalization no longer clamps the 900 request back to index 3. It does **not** yet provide an independent measurement of the post-patch HCI/RTP media-stream throughput. The V5 encoder getter was not hooked in the same Frida session, and 1-Mbit/s mode has not been tested.
 
-The forward mapping is [3,5,6,7,9] for menu rows 0–4:
-- 256 → 0x8003
-- 400 → 0x8005
-- 500/560 → 0x8006
-- 900 → 0x8007
-- Auto → 0x8009
+The Frida modification changed only the loaded process memory. It did not modify the library file or Android partitions. Restarting `com.android.bluetooth` or rebooting restores the original code. The current LSPosed APK does not contain this native patch.
 
-resources.arsc was examined in MT Manager using the standard ARSC Editor (not ARSC Editor+). IDs: 0x7f030065 values, 0x7f030064 titles, 0x7f030063 summaries. The Smali builds visible labels separately; the second visible row is created with string argument 0x190 (400). Editing only the values array would not fix the position-vs-quality-index bug. Settings.apk was not edited, resigned or installed.
+## 3. OEM Settings mapping
 
-## Bluetooth library map
+The system APK `/system_ext/priv-app/Settings/Settings.apk` has SHA-256:
 
-The detailed report lists all files and roles. Two stock QTI ELF comparison copies were analyzed: libbluetooth_qti.so (ELF64 AArch64) and libbluetooth_qti2.so (ELF32 ARM). Compared with qti64_patched.so and qti32_patched.so, they differ only at the whitelist patch sites: 4 bytes at 0x48E228 (64-bit) and 6 bytes at 0x2EB9C2 (32-bit). They are offline stock comparison samples, not the active mapped library. The live process maps also showed generated interface libraries vendor.qti.hardware.bluetooth.audio-V1-ndk.so, android.hardware.bluetooth.audio-V2-ndk.so and android.hardware.bluetooth@1.0.so / @1.1.so; these are transport/interface wrappers, not LHDC encoder algorithms.
+`74e036f010ce04eda15d84a133e5b7511bb93d9f96e2a26836c2f293adcc74b1`.
 
-Key paths in the live com.android.bluetooth maps:
-- /system_ext/lib64/libbluetooth_qti.so — QTI A2DP/native codec configuration and caller-side codec adaptation.
-- /system/lib64/libbluetooth_qti_jni.so — Java/native bridge; Java-side preference reaches this boundary.
-- /system_ext/lib64/vendor.qti.hardware.bluetooth_audio@2.1.so and @2.0.so — HIDL provider/port wrappers, not the encoder algorithm.
-- /system_ext/lib64/com.qualcomm.qti.bluetooth_audio@1.0.so — legacy QTI interface wrappers.
-- /system/lib64/liblhdcv5BT_enc.so — Bluetooth-facing LHDC V5 encoder API.
-- /system/lib64/liblhdcv5.so — Savitech LHDC V5 encoder implementation.
-- /system/lib64/liblhdcBT_enc.so and /system/lib64/liblhdc.so — legacy LHDC libraries, distinct from the V5 encoder path.
-- /vendor/lib64/hw/android.hardware.bluetooth@1.0-impl-qti.so — QTI HCI UART HAL; controller transport/firmware, not bitrate logic.
+In MT Manager, `classes2.dex` was examined with DEX Editor+; relevant classes were:
 
-The five Bluetooth interface/HAL libraries and four encoder libraries were inspected as ELF files. The V5 BT encoder sample exports lhdcv5BT_set_bitrate, lhdcv5BT_set_max_bitrate, lhdcv5BT_set_min_bitrate, lhdcv5BT_get_bitrate and lhdcv5BT_adjust_bitrate. The sample ELF virtual addresses are not file offsets or live addresses.
+- `BluetoothLHDCAudioQualityPreferenceController`;
+- `BluetoothA2dpConfigStore`.
 
-SHA-256 was independently recomputed from all four analyzed encoder ELF files and matches the corresponding device hashes recorded in the diagnostic metadata, including both V5 libraries. The analyzed files are therefore byte-identical to the binaries recorded on the device. Still distinguish ELF virtual addresses from file offsets and runtime addresses; verify the exact file hash and ELF load bias before native hooking or patching.
+The preference controller calls `findIndexOfValue()`, which returns the selected row position (0–4), then ORs the position with `0x8000`. It does not use the numeric `entryValues` value as the LHDC quality index. `BluetoothA2dpConfigStore` stores and forwards the value unchanged.
 
-## Native encoder log observation
+The correct forward mapping for this ROM is:
 
-The passive diagnostic capture shows:
-- Peer maximum bitrate: 1000 Kbps; peer minimum: 64 Kbps.
-- At a 900-kbit/s selection, QTI logs final quality HIGH (900 Kbps).
-- The encoder max setter is called with LHDCV5_QUALITY_HIGH.
-- The encoder target setter is called with LHDCV5_QUALITY_LOW3.
-- The following active codec event still reports codecSpecific1=0x8003.
-
-This separates maximum allowed bitrate from current target bitrate. The exact Kbps meaning of LOW3 has not yet been established for this device build; the enum label alone does not provide a numeric rate.
-
-Older test files show separate active outcomes: after900_bluetooth.txt reports LOW_256 / 256000, while negotiate900_bluetooth.txt and 900reboot_bluetooth.txt report LOW_320 / 320000. These are separate captures and must not be conflated.
-
-The underlying captures may contain Bluetooth identifiers and vendor binaries; this report records only the relevant derived observations, runtime paths and hashes.
-
-## Open native questions
-
-The available evidence does not yet establish:
-- how the incoming `codecSpecific1` and QTI quality mode are translated into `lhdcv5BT_set_bitrate` arguments;
-- the numeric Kbps meanings of `LOW3` and `LOW4` for this exact encoder build;
-- which native stage or callback produces active `codecSpecific1=0x8003` after `0x8007` reaches the JNI boundary;
-- the relationship between target/max/min setters, ABR adjustment and `lhdcv5BT_get_bitrate` readback.
-
-The exported V5 encoder functions and QTI string references identify the relevant native interfaces, but do not reveal the full call graph or runtime arguments. The detailed [native library map](NATIVE_LIBRARY_MAP.md) and [log analysis](LOG_FINDINGS.md) document the available evidence.
-
-## 10. Clarification from the new live dump and numeric bitrate (2026-12-23)
-
-The new Bluetooth dump confirms, for this firmware at 48 kHz:
-- active codecSpecific1 is 0x8003;
-- LHDC V5 quality mode is LOW_256;
-- the transmission-bitrate field is 256000, representing 256 kbit/s in this output;
-- Config is 48000 / 24 / stereo and playback is active.
-
-The history in this dump shows a transition from 0x8004 at 23:57:54.243/23:57:55.160 to 0x8003 at 23:59:00.873 and later. Earlier independent captures with 0x8004 reported LOW_320 / 320 kbit/s. Combined with the earlier QTI logcat where the target setter received LOW3 for a 900-kbit/s request, this establishes a cross-capture correlation LOW3 → 0x8003 → LOW_256 / 256 kbit/s and LOW4 → 0x8004 → LOW_320 / 320 kbit/s. The earlier “numeric mapping unknown” note is therefore refined for the tested 48-kHz runtime, but this mapping is not claimed to be universal across builds/sample rates.
-
-The new dump separately reports TxQueue flushed/dropped/dropouts = 0/0/0, underflow = 1 and 1440 underflow bytes; PCM read bytes differ by 1440. Do not interpret encoder Packet counts expected/dropped = 0/2266 as 2266 lost packets: its semantics are not established and it differs from the separate TxQueue drop counters.
-
-The user's SHA-256 values for three runtime libraries and the PID are recorded in [LOG_FINDINGS](LOG_FINDINGS.md). The maps failure is explained by an empty PID variable in the Windows CMD → su -c command; see the corrected two-step example in the log report.
-
-Reproducible read-only analysis uses [tools/inspect_bt_dump.py](../tools/inspect_bt_dump.py); ELF metadata/disassembly uses [tools/inspect_elf.py](../tools/inspect_elf.py) and llvm-objdump. The raw Bluetooth dump and proprietary ELF binaries were not added to the repository.
-
-### Addendum: 48-kHz backend lookup table
-
-The statically extracted g_bitrate_table_48k in backend liblhdcv5.so contains index 3 → 256 and index 4 → 320 (table units are kbit/s). This agrees with live dumpsys captures reporting LOW_256 / 256 kbit/s and LOW_320 / 320 kbit/s. The table is a build-specific reference array; it does not replace runtime readback and does not establish identical behavior at another sample rate. Re-extract it with [tools/extract_elf_tables.py](../tools/extract_elf_tables.py).
-## 2026-12-24 capture: capabilities are not the active bitrate
-
-The new dumpsys shows mCodecSpecific1=0x8003 in every recorded active LHDC V5 mCodecConfig event, while separate mCodecsLocalCapabilities and mCodecsSelectableCapabilities entries contain 0x8004. The active encoder state is LOW_256 / 256000 at 48 kHz / 24 bit / stereo. Therefore 0x8004 in the capability list is not proof of an active 320-kbit/s stream; it is an available profile only.
-
-The new logcat (12-24 00:22:23.693–00:24:16.120) contains 2115 LHDC not enabled in offload currently messages, 2115 successful Output frames(4) encoded pkt len(648) records, and 6345 insufficient-queued-sample messages while accumulating four frames. TxQueue drop/dropout counters are zero; one 1440-byte underflow is separately recorded, but no causal relationship to bitrate is established. The global A2DP offload flag does not prove LHDC V5 offload; this capture shows the software encoder path.
-
-The same logcat contains no messages for lhdcv5BT_set_bitrate, max/min setters, or lhdcv5BT_get_bitrate; this does not prove that the functions were not called. The capture starts after some codec-selection events, and native API arguments/return values were not traced. Further passive logcat collection without runtime instrumentation will repeat the known result. The next research step is read-only runtime observation of target/max/min setter arguments and getter return value in one session, accounting for QTI's dynamic dlopen/dlsym resolution of the V5 API.
-
-Separately, the previously attempted reverse/current-row reader hook in BluetoothQualityDialogPreferenceController was not found. Thus a wrong displayed menu selection (for example, Auto visually showing 900) may be a reverse readback/UI issue rather than the actual codec configuration. In this new dump the actual encoder state remains 256 kbit/s. Do not treat the menu label as proof of the active bitrate until UI readback and encoder readback are separated.
-
-Do not modify g_bitrate_table_48k merely to force 900: it contains valid entries, including index 3 → 256 and index 7 → 900. The native stage that turns the 900 request into active 0x8003 remains unproven, so the exact patch site is not yet established.
-
-
-## Runtime maps from 2026-12-24 and encoder API addresses
-
-The new /proc/19024/maps output confirms that the same com.android.bluetooth process maps libbluetooth_qti.so, libbluetooth_qti_jni.so, liblhdcv5BT_enc.so, and liblhdcv5.so.
-
-The V5 encoder mapping begins at 0x6fe1fe0000 (file offset 0); its executable segment begins at 0x6fe1fe3000 (file offset 0x3000). With ELF load bias 0x6fe1fe0000, current PID 19024 resolves to:
-
-| V5 API | ELF VA | Runtime address |
+| Menu row | LHDC quality index | `codecSpecific1` |
 |---|---:|---:|
-| get_bitrate | 0x320c | 0x6fe1fe320c |
-| set_bitrate | 0x32f4 | 0x6fe1fe32f4 |
-| set_max_bitrate | 0x349c | 0x6fe1fe349c |
-| set_min_bitrate | 0x35f8 | 0x6fe1fe35f8 |
-| adjust_bitrate | 0x36dc | 0x6fe1fe36dc |
+| 256 kbit/s | 3 | `0x8003` |
+| 400 kbit/s | 5 | `0x8005` |
+| 500/560 kbit/s | 6 | `0x8006` |
+| 900 kbit/s | 7 | `0x8007` |
+| Auto | 9 | `0x8009` |
 
-These addresses are specific to the current PID/ASLR and change after Bluetooth restarts. The new Frida tool resolves exports by name instead of hard-coding addresses.
+The visible second row is created programmatically with resource argument `0x190` (400). The resource array `bluetooth_a2dp_codec_lhdc_playback_quality_titles` contains 320 for that position, but it does not supply the controller's actual visible label. `resources.arsc` was inspected with MT Manager's standard ARSC Editor, not ARSC Editor+.
 
-The QTI mapping begins at 0x700461e000; its executable segment begins at 0x7004799000 with file offset 0x17b000. The previously identified QTI getter/report area around ELF VA 0x493620–0x493760 would correspond approximately to 0x7004ab4620–0x7004ab4760. This is a bitrate read/report area, not a confirmed patch site.
+The reverse reader `getCurrentA2dpSettingIndex()` appears to clamp indexes above 4 to the final row. An LSPosed hook for the reader was attempted, but was not found in the target Settings controller hierarchy. Therefore the forward mapping is confirmed; reverse visual readback is not runtime-verified. The two directions are one conceptual Settings-mapping feature, not two independently confirmed features.
 
-### Read-only runtime trace
+Settings.apk was not edited, resigned or installed.
 
-A Frida script has been added at tools/frida/lhdc_v5_trace.js. It hooks V5 encoder exports directly and records the handle, target/max/min indices, setter status codes, the value written by get_bitrate to its output pointer, adjust_bitrate queue length, and a short caller stack as module+offset.
+## 4. Native components and library roles
 
-The public Savitech LHDC V5 AOSP source documents the expected API shapes: set_bitrate(handle, bitrate_index), set_max_bitrate(handle, max_index), set_min_bitrate(handle, min_index), get_bitrate(handle, uint32_t *bitrate), and adjust_bitrate(handle, queue_len). This is an upstream reference for API shape; the proprietary runtime ELF remains authoritative. Directly hooking the encoder function entry also observes calls made through dlopen/dlsym, even when the QTI caller has no ordinary PLT relocation for these symbols.
+The working request path is:
 
-Run from Windows CMD; a compatible Frida client and running Frida server on the phone are required:
+```text
+Settings preference
+  -> BluetoothA2dpConfigStore
+  -> BluetoothA2dp.setCodecConfigPreference()
+  -> A2dpService / A2dpCodecConfig / A2dpNativeInterface
+  -> libbluetooth_qti_jni.so
+  -> libbluetooth_qti.so
+  -> liblhdcv5BT_enc.so
+  -> liblhdcv5.so
+  -> encoded A2DP media packets
+```
 
-~~~bat
-frida -U -p 19024 -l tools/frida/lhdc_v5_trace.js > lhdc_native_trace.txt 2>&1
-~~~
+This is an investigation map, not a fully disassembled call graph for every transition.
 
-Connect LHDC V5 and start playback before attaching. After attach succeeds, select 900 once, continue playback for a few seconds, then stop Frida with Ctrl+C. Save the final state separately:
+Important runtime paths:
 
-~~~bat
-adb shell dumpsys bluetooth_manager > lhdc_after_native_trace.txt
-~~~
+| Library | Runtime path | Role |
+|---|---|---|
+| QTI A2DP stack | `/system_ext/lib64/libbluetooth_qti.so` | Peer capability parsing, codec config normalization and calls into the V5 encoder API |
+| QTI JNI bridge | `/system/lib64/libbluetooth_qti_jni.so` | Java/native codec preference handoff |
+| V5 encoder API | `/system/lib64/liblhdcv5BT_enc.so` | Handle, target/max/min setters, bitrate readback and ABR adjustment |
+| V5 backend | `/system/lib64/liblhdcv5.so` | LHDC V5 codec implementation and bitrate lookup tables |
+| Legacy encoder pair | `/system/lib64/liblhdcBT_enc.so`, `/system/lib64/liblhdc.so` | Older LHDC API/backend; not the active V5 path |
+| QTI HCI HAL | `/vendor/lib64/hw/android.hardware.bluetooth@1.0-impl-qti.so` | Controller transport and firmware; not the LHDC bitrate policy |
 
-Refresh the PID if Bluetooth restarts. The script does not change arguments, return values, memory, or binary files. An attach failure or missing export is an instrumentation failure, not proof that the API is absent.
+The exact device SHA-256 values for the encoder libraries are recorded in [the native library map](NATIVE_LIBRARY_MAP.md). The two V5 files have SHA-256:
 
-### How to interpret the result
+- `liblhdcv5BT_enc.so`: `e363775536dbc8835e119dd64d3307fc88864ae4b84314169f774ce21817f1ab`;
+- `liblhdcv5.so`: `63de1d0f3a1ed2dd74c70ba499871d1f6ec6514af4b875b0ef6e9d6cfcd72606`.
 
-1. If set_bitrate receives index 3 and get_bitrate returns 256000 immediately after the 900 request, QTI is passing a 256 target to the encoder. Inspect the narrow caller-side branch in libbluetooth_qti.so that constructs the target for request 0x8007.
-2. If set_bitrate initially receives index 7 / 900 but get_bitrate returns 256000 after adjust_bitrate or a later setter, the problem is in the subsequent ABR/adjust path, not the initial request conversion.
-3. If get_bitrate consistently returns 900000 while Android active config remains 0x8003, the encoder is already at 900 and the stale/mismatched codec-status callback must be investigated separately. Do not patch the encoder in this scenario.
+All four analyzed encoder ELF hashes match the corresponding device hashes in the diagnostic metadata. ELF virtual addresses (`st_value`), file offsets and runtime addresses are different address spaces; runtime addresses depend on load bias and ASLR.
 
-Do not globally replace all index 3 calls with 7: this would affect the normal 256-kbit/s selection and potentially Auto/ABR. A permanent binary patch is appropriate only after locating the QTI call site and the condition that limits the change to request 0x8007. The new patch must be combined with the existing whitelist patch, verify source and resulting SHA-256, and retain systemless rollback. Current tools/patch_whitelist.py and magisk-module/customize.sh implement only the whitelist change and are not yet prepared for another binary modification.
+## 5. V5 encoder API exports
 
+The analyzed `liblhdcv5BT_enc.so` exports these symbols. Values are ELF virtual addresses (`st_value`), not file offsets or absolute runtime addresses.
+
+| Export | ELF VA | Purpose |
+|---|---:|---|
+| `lhdcv5BT_get_handle` | `0x30a8` | Obtain encoder handle |
+| `lhdcv5BT_free_handle` | `0x3020` | Release handle |
+| `lhdcv5BT_get_bitrate` | `0x320c` | Read current bitrate |
+| `lhdcv5BT_set_bitrate` | `0x32f4` | Set current target index |
+| `lhdcv5BT_set_max_bitrate` | `0x349c` | Set maximum bitrate limit |
+| `lhdcv5BT_set_min_bitrate` | `0x35f8` | Set minimum bitrate limit |
+| `lhdcv5BT_adjust_bitrate` | `0x36dc` | Adaptive bitrate adjustment |
+| `lhdcv5BT_init_encoder` | `0x3cf0` | Initialize encoder |
+| `lhdcv5BT_encode` | `0x3f34` | Encode PCM |
+
+The QTI library resolves some V5 APIs dynamically through `dlopen/dlsym`. Absence of ordinary PLT relocations does not prove that the APIs are unused; direct entry-point hooks on the encoder exports observe those calls.
+
+The 48-kHz backend lookup table `g_bitrate_table_48k` contains:
+
+| Index | Nominal table value (kbit/s) |
+|---:|---:|
+| 0–8 | 64, 128, 192, 256, 320, 400, 500, 900, 1000 |
+| 9 | 2000 |
+
+This table already contains 900 and 1000; it was not modified.
+
+## 6. Peer P7 fields and the normalization defect
+
+The captured LHDC V5 peer capability response contains P7 `0x06`, with no explicit upper or lower bitrate bound. On this firmware:
+
+| P7 max bits | Meaning |
+|---:|---|
+| `0x00` | no upper cap (up to index 8 / 1000 kbit/s) |
+| `0x10` | max 400 kbit/s |
+| `0x20` | max 500 kbit/s |
+| `0x30` | max 900 kbit/s |
+
+| P7 min bits | Meaning |
+|---:|---|
+| `0x00` | no lower floor (index 0 / 64 kbit/s) |
+| `0x40` | min 128 kbit/s on this firmware |
+| `0x80` | min 256 kbit/s |
+| `0xC0` | min 400 kbit/s |
+
+Do not substitute newer AOSP mapping for the `0x40` min field: the value used here is based on this ROM's QTI/encoder table and reference behavior.
+
+The native QTI normalizer stores its internal quality values with an offset of `+4`. For a requested quality index 7, `x24=11`. The old P7 lookup thresholds were in the plain index scale, but compared directly against the offset value. With max=0, the old lookup returned `x25=7`; the comparison `11 > 7` clamped the saved user config to `0x8003` / index 3 before it was copied to the active config.
+
+Read-only runtime tracing identified these config fields in the active QTI object:
+
+- `object+0xc8`: active `codecSpecific1`;
+- `object+0x1c8`: saved user `codecSpecific1`;
+- `object+0x208`: secondary config.
+
+At normalization entry, saved user config was `0x8007` while active config was `0x8003`. The max clamp wrote `0x8003` at QTI ELF VA `0x490944`; afterwards the normalized saved value was copied to active config.
+
+The corrected thresholds in the internal index+4 scale are:
+
+| Field | P7 bits | Corrected threshold |
+|---|---:|---:|
+| Max | `0x00` | 12 — no upper cap |
+| Max | `0x10` | 9 — max 400 |
+| Max | `0x20` | 10 — max 500 |
+| Max | `0x30` | 11 — max 900 |
+| Min | `0x00` | 4 — no lower floor |
+| Min | `0x40` | 5 — min 128 on this firmware |
+| Min | `0x80` | 7 — min 256 |
+| Min | `0xC0` | 9 — min 400 |
+
+## 7. Eight ARM64 instruction sites and stock/patched comparison
+
+The zero-limit correction changes eight instructions in the exact ARM64 QTI ELF:
+
+| ELF VA / file offset in this ELF | Old bytes | New bytes |
+|---:|---|---|
+| `0x4908f8` | `e9 a0 80 52` | `89 21 81 52` |
+| `0x4908fc` | `c9 e0 a0 72` | `49 61 a1 72` |
+| `0x49090c` | `19 09 00 12` | `19 0d 00 12` |
+| `0x490918` | `08 09 40 92` | `08 0d 40 92` |
+| `0x490954` | `09 20 80 52` | `89 a0 80 52` |
+| `0x490958` | `69 a0 a0 72` | `e9 20 a1 72` |
+| `0x490968` | `19 09 00 12` | `19 0d 00 12` |
+| `0x490974` | `08 09 40 92` | `08 0d 40 92` |
+
+For this exact ELF, the PT_LOAD segment covering the range has matching `p_offset` and `p_vaddr`, so these virtual-address values also match file offsets. This is a property of this ELF only.
+
+The private research repository contains stock ARM64 `libbluetooth_qti.so` and whitelist-patched `qti64_patched.so` comparison copies:
+
+- stock SHA-256: `4fb92ba550d1287224a489ddc89ffa27f8000cb883eb2358c7d09376c64a3734`;
+- whitelist-patched SHA-256: `6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14`;
+- both are 6,980,240 bytes;
+- the files differ in exactly four bytes at `0x48E228–0x48E22B`, the existing whitelist patch;
+- all eight zero-limit instruction sites are byte-identical in both copies.
+
+Therefore, the whitelist patch did not shift or modify the zero-limit instruction sites. However, the runtime Frida test was run only on the already whitelist-patched library. The stock runtime variant was not tested.
+
+Calculated offline candidate hashes after applying the eight zero-limit replacements:
+
+| Variant | SHA-256 after zero-limit patch | Status |
+|---|---|---|
+| stock + zero-limit patch | `152e6f8365e6d5d64a67e510a677f187385340a46af2ba988f67bf8143a2779b` | Calculated; not installed or runtime-tested |
+| whitelist patch + zero-limit patch | `6bdf15cd260af4485c036e043ac89e1347373fd7882b1ff0e91e2392bc5a5727` | Offline candidate; not installed or runtime-tested |
+
+No proprietary vendor binaries are stored in the repository.
+
+## 8. Frida instrumentation and what each trace established
+
+The tools directory contains the nine scripts below. Exact links and reproduction notes are in [tools/README.md](../tools/README.md).
+
+- [`lhdc_v5_trace.js`](../tools/frida/lhdc_v5_trace.js): attaches to exported V5 encoder functions and records target/max/min setter arguments, statuses, getter output, ABR queue length and caller stack. It avoids missing calls resolved dynamically through `dlopen/dlsym`.
+- [`lhdc_qti_config_trace.js`](../tools/frida/lhdc_qti_config_trace.js): traces QTI parser callbacks, codec-info parsing, peer P7/quality-word reads and selected QTI bitrate state.
+- [`lhdc_qti_setter_trace.js`](../tools/frida/lhdc_qti_setter_trace.js): lightweight trace of the config-copy setter and parser callback; records incoming config, active object field, vtable and caller.
+- [`lhdc_qti_lifecycle_trace.js`](../tools/frida/lhdc_qti_lifecycle_trace.js): traces constructor, config setter/getter and vtable slots; distinguishes active, saved-user and secondary config paths.
+- [`lhdc_qti_source_trace.js`](../tools/frida/lhdc_qti_source_trace.js): follows config getters and the source of peer P7 fields, separating stored user config from parsed peer data.
+- [`lhdc_qti_user_config_trace.js`](../tools/frida/lhdc_qti_user_config_trace.js): follows the saved user configuration path, including `object+0x1c8`, into the encoder-config callback.
+- [`lhdc_qti_mutation_trace.js`](../tools/frida/lhdc_qti_mutation_trace.js): observes peer codec-info parsing and user/active config mutations.
+- [`lhdc_qti_normalize_trace.js`](../tools/frida/lhdc_qti_normalize_trace.js): observes normalizer entry, max/min lookup and clamp branches, stores and copy-back; this exposed the missing internal +4 offset in the old lookup thresholds.
+- [`lhdc_qti_zero_limit_runtime_test.js`](../tools/frida/lhdc_qti_zero_limit_runtime_test.js): the only write-capable script. It checks all eight original instruction words, performs the temporary in-memory patch, verifies all replacements, then hooks max/min/target setters.
+
+The tracing scripts are read-only. The zero-limit runtime test changes only the loaded process image; it does not write a library file or Android partition. It checks the expected ARM64 process/module size and instruction bytes, but does not calculate the full SHA-256 of the live mapped image.
+
+## 9. Runtime verification after the in-memory patch
+
+The runtime test completed all prechecks and patch verification. During playback and after selecting 900, it recorded:
+
+| Encoder API | Index | Return status |
+|---|---:|---:|
+| `lhdcv5BT_set_max_bitrate` | 7 | 0 |
+| `lhdcv5BT_set_min_bitrate` | 0 | 0 |
+| `lhdcv5BT_set_bitrate` | 7 | 0 |
+
+A separate `dumpsys bluetooth_manager` snapshot then reported:
+
+- `Current Codec: LHDC V5`;
+- active `mCodecSpecific1=32775` (`0x8007`);
+- `mIsPlaying: true`;
+- `LHDC quality mode: HIGH_900`;
+- `LHDC transmission bitrate: 900000`.
+
+A2DP history recorded codec config `0x8007` at 12:58:08.298, audio STOPPED at 12:58:08.554 and STARTED at 12:58:09.433 (about 879 ms between state changes). This is consistent with a short audio reconfiguration, but the cause of the interruption is not established.
+
+**Confirmed:** corrected normalization passed target index 7 to the V5 encoder API, the setter returned status 0, Android active codec config became `0x8007`, and QTI reported `HIGH_900 / 900000`.
+
+**Not yet confirmed:** independent post-patch HCI/RTP media-stream throughput, getter readback in the same session, stock-library runtime behavior, and 1-Mbit/s operation.
+
+## 10. Integration boundary: Magisk and LSPosed
+
+The base Magisk ZIP performs three independent system integration fixes:
+
+1. Xiaomi `support_lhdc` feature flag overlay.
+2. Qualcomm LHDC V5 whitelist fix for ARM32 and ARM64 `libbluetooth_qti.so`.
+3. QTI A2DP audio-policy routing correction.
+
+The installer does not blindly replace the library with an arbitrary prebuilt file. It validates the full SHA-256, applies the known fixed-offset patch only to the exact stock binary, and verifies the resulting SHA-256. Unknown binaries are rejected. This is hash-guarded fixed-offset patching, not instruction-pattern scanning.
+
+The optional LSPosed APK currently handles the Settings mapping and has diagnostic hooks. It does **not** contain the native zero-limit patch. A pure Java/Xposed hook cannot patch arbitrary native C/C++ instructions. Integrating the new correction into LSPosed is technically possible only with a native/JNI helper loaded in `com.android.bluetooth`. Such a helper must:
+
+- detect the exact QTI library after it is loaded;
+- patch before the normalizer is first called;
+- verify device/build, ABI and exact source SHA/build identity;
+- check all eight original instruction words before writing and all eight new words after writing;
+- change code-page permissions safely, synchronize the instruction cache and restore permissions;
+- be idempotent and fail closed on any mismatch or partial state.
+
+The existing Magisk whitelist patch at `0x48E228` is separate from the eight zero-limit sites, so both fixes can coexist in the same library. The zero-limit runtime test was performed on the already whitelist-patched ARM64 library. The stock comparison confirms matching patch-site bytes, but stock runtime behavior still needs separate validation.
+
+Do not alter the backend `g_bitrate_table_48k` to force 900: it already contains indexes 7 and 8 for 900 and 1000 kbit/s. Do not replace every target index 3 with 7; that would break normal 256-kbit/s selection and could affect Auto/ABR.
+
+## 11. Related material
+
+- [Native library map](NATIVE_LIBRARY_MAP.md)
+- [Log findings](LOG_FINDINGS.md)
+- [LSPosed runtime diagnostics](LSPOSED_RUNTIME_DIAGNOSTICS.md)
+- [Developer notes](DEVELOPER.md)
+- [Frida tools index](../tools/README.md)
+- Private binary/capture research repository: [ENEIZEM/lhdc](https://github.com/ENEIZEM/lhdc)
+
+Raw HCI captures, Bluetooth identifiers and proprietary vendor ELF files are not included in the public repository.

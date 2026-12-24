@@ -49,7 +49,7 @@ This confirms the LHDC V5 software-encoding path. It does not establish hardware
 
 The Developer-options menu offers fixed quality choices, including 900 kbit/s, and an adaptive option. A menu selection is a request, not proof of the active encoder rate.
 
-The pre-LSPosed baseline test showed the stock Settings controller sending `codecSpecific1=0x8003` for the 900-kbit/s row. That observation matched the static Settings analysis: the controller used the row position instead of the LHDC quality index. The optional LSPosed add-on now corrects this forward mapping at runtime; see the 2026-12-22 results below. The active 900-kbit/s mode is still not achieved.
+The baseline test showed the stock Settings controller sending `codecSpecific1=0x8003` for the 900-kbit/s row because it used the row position instead of the LHDC quality index. LSPosed corrects this forward mapping at runtime. A separate Frida in-memory test of the corrected QTI normalization then confirmed active configuration `0x8007` and QTI state `HIGH_900 / 900000`. An independent post-patch media-stream measurement and the 1-Mbit/s mode have not yet been verified.
 
 ### LHDC V5 quality-index reference
 
@@ -122,23 +122,23 @@ No public ready-made module was found that documents the exact paired fix for th
 
 The target LSPosed v2.2.3 (build 7982, released 2026-12-18) supports both legacy Xposed modules and modern libxposed API modules. The optional add-on source is therefore implemented using the legacy Xposed API 82 entry point to retain compatibility with older LSPosed releases as well. Official references: [ExtA2DP README](https://github.com/anonymix007/ExtA2DP), [ExtA2DP releases](https://github.com/anonymix007/ExtA2DP/releases), [LSPosed README and compatibility](https://github.com/LSPosed/LSPosed#readme).
 
-#### Optional LSPosed add-on — runtime-validated request path
+#### Optional LSPosed add-on — Settings mapping
 
-The APK source is in `lsposed-module/`. It is a regular Android APK, not a Magisk ZIP. It is enabled manually in LSPosed Manager with both `com.android.settings` and `com.android.bluetooth` scopes. GitHub Actions run 50882728513 built the 0.3.0-diagnostics APK; the APK was subsequently installed and tested on the target phone.
+The APK source is in `lsposed-module/`. It is a regular Android APK, not a Magisk ZIP, and is enabled manually in LSPosed Manager with both `com.android.settings` and `com.android.bluetooth` scopes.
 
-The runtime test confirms that the add-on maps the 900-kbit/s row to `0x8007` and passes it through BluetoothA2dp, A2dpService, A2dpCodecConfig and A2dpNativeInterface. The Java/JNI wrapper returns `true`, but the next active codec event reports `0x8003` and the encoder remains at LOW_256 / 256000 bit/s. Thus the Settings-side mapping is corrected; the unresolved issue is downstream of that submission. The logs do not prove that the headset rejected the request.
+The Java-side runtime test confirms that the module maps the 900-kbit/s row to `0x8007` and passes it through BluetoothA2dp, A2dpService, A2dpCodecConfig and A2dpNativeInterface. The Java/JNI wrapper returns `true`. Before the QTI zero-limit correction, the next active configuration remained `0x8003` / LOW_256.
 
-The reverse/current-row hook is not installed on the actual Settings controller, so reverse UI readback is not runtime-validated. The diagnostic attempt to hook the abstract base `writeConfigurationValues(int)` also fails; the concrete override is hooked and works. See [the full runtime report](LSPOSED_RUNTIME_DIAGNOSTICS.md) and [the add-on README](../lsposed-module/README.md).
+The reverse/current-row reader hook was not found on the actual Settings controller. Forward write mapping and reverse display readback are therefore one conceptual mapping feature, but only the forward direction is runtime-verified. The abstract base `writeConfigurationValues(int)` hook is unnecessary; the concrete override is installed and works. See the [runtime report](LSPOSED_RUNTIME_DIAGNOSTICS.md) and [LSPosed README](../lsposed-module/README.md).
 
-The add-on remains separate from the base Magisk installer. It does not modify the LSPosed Manager database or silently install/activate itself.
+The new native correction is **not part of the current APK**. The Frida runtime test is a separate diagnostic tool that changed the memory of the already-loaded QTI library; it is not an LSPosed component. Integration would require a native/JNI helper inside `com.android.bluetooth`, guarded by build/SHA/ABI and eight instruction signatures, plus reliable timing after QTI loads and before the normalizer is first called.
 
 ## Native encoder status
 
-In the passive diagnostic capture, the peer advertises a 64–1000 Kbps range. For a 900-kbit/s request, QTI reports `final quality mode=HIGH (900 Kbps)` and calls `lhdcv5BT_set_max_bitrate(LHDCV5_QUALITY_HIGH)`, but calls `lhdcv5BT_set_bitrate(LHDCV5_QUALITY_LOW3)` for the current target. The next active Android Bluetooth event still reports `codecSpecific1=0x8003`. The maximum limit and current encoder target are separate parameters; the numeric Kbps value of `LOW3` has not been established for this build.
+Read-only Frida tracing localized the clamp to QTI normalization: quality index 7 is represented internally as 11 (index+4), while the old P7 max/min lookup thresholds remained in the plain index scale. With max=0, QTI compared 11 against 7 and stored target index 3 / `0x8003`. Eight ARM64 instruction replacements correct the lookup tables and masks while preserving explicit peer min/max limits. Exact bytes and stock/patched ELF comparison are documented in the [native library map](NATIVE_LIBRARY_MAP.md).
 
-The `com.android.bluetooth` process loads `/system/lib64/liblhdcv5BT_enc.so` and `/system/lib64/liblhdcv5.so`. SHA-256 values of all four ELF files in the analyzed ELF copies match the corresponding values in the diagnostic device metadata. The libraries expose separate APIs for maximum/minimum/target bitrate, current bitrate retrieval and ABR adjustment.
+A temporary Frida in-memory test on the already whitelist-patched QTI library applied the correction and recorded `set_max_bitrate(7)`, `set_min_bitrate(0)`, `set_bitrate(7)`, all with status 0. A separate dumpsys reported active `codecSpecific1=0x8007`, `HIGH_900` and `900000`. This confirms normalization and the QTI-reported bitrate state, but not an independent wire/media-stream bitrate measurement.
 
-Exports alone do not reveal caller-side logic, arguments or encoder-handle lifetime. The current implementation therefore does not force an encoder target. A real operating mode must be established by correlating the native target, bitrate readback, active codec callback and media stream.
+The `com.android.bluetooth` process loads `/system/lib64/liblhdcv5BT_enc.so` and `/system/lib64/liblhdcv5.so`; device hashes and exports are documented in the [native library map](NATIVE_LIBRARY_MAP.md). The 48-kHz backend table already contains index 7 → 900 and index 8 → 1000 and was not modified. No permanent patch has been installed, the current LSPosed APK contains no native helper, and 1-Mbit/s mode remains untested.
 
 ## Useful diagnostics
 
