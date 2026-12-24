@@ -280,11 +280,58 @@ findstr /i /c:"Current Codec:" /c:"LHDC quality mode" /c:"LHDC transmission bitr
 
 В этом logcat не найдено строк lhdcv5BT_set_bitrate, set_max_bitrate, set_min_bitrate, get_bitrate, LOW3, LOW4, LOW_256 или LOW_320. Это ограничение именно данного logcat-снимка: отсутствие диагностической строки не доказывает, что соответствующая native-функция не вызывалась. Лог начинается после более ранних событий выбора и не фиксирует аргументы/результаты native setter/getter.
 
-### Вывод и следующий уровень диагностики
+### Вывод по пассивному capture
 
-Новый файл не локализовал причину сброса, но устранил ещё одну неоднозначность: 0x8004 в списке capabilities не является текущим рабочим значением; active config остаётся 0x8003, а encoder сообщает 256 kbit/s. Повторять ещё один общий dumpsys/нефильтрованный logcat без дополнительной инструментации мало полезно.
+Этот logcat подтверждает software LHDC V5 encoder path, но не содержит native setter/getter arguments. Следующий уровень instrumentation был выполнен отдельно: Frida tracing проследил конфигурационный объект и clamp в QTI normalization, а временный in-memory patch показал, что corrected lookup пропускает target index 7. Эти результаты описаны ниже и в [карте native-библиотек](NATIVE_LIBRARY_MAP.ru.md).
 
-Следующий диагностический шаг — получить runtime аргумент lhdcv5BT_set_bitrate, вызовы max/min setters и значение, возвращаемое lhdcv5BT_get_bitrate, в рамках одной и той же сессии. Поскольку QTI-библиотека разрешает часть V5 функций динамически через dlopen/dlsym, обычного PLT-hook вызывающей библиотеки может быть недостаточно; способ наблюдения должен учитывать фактический динамический указатель. До получения этих данных нельзя надёжно выбрать точную patch site.
+## Runtime result: QTI zero-limit normalization
+
+### Frida setter trace после исправления
+
+На ARM64 `libbluetooth_qti.so` с уже применённым whitelist-патчем Frida script `tools/frida/lhdc_qti_zero_limit_runtime_test.js`:
+
+1. Проверил исходные байты всех восьми инструкций normalization.
+2. Записал восемь замен в память загруженного QTI image через `Memory.patchCode`.
+3. Прочитал обратно все восемь инструкций и подтвердил их соответствие.
+4. Установил hooks на V5 encoder setter functions.
+
+При выборе 900 во время воспроизведения hooks зафиксировали:
+
+| API | Index | Return status |
+|---|---:|---:|
+| `lhdcv5BT_set_max_bitrate` | 7 | 0 |
+| `lhdcv5BT_set_min_bitrate` | 0 | 0 |
+| `lhdcv5BT_set_bitrate` | 7 | 0 |
+
+Это отличается от прежнего passive logcat, где QTI передавал max HIGH, но target LOW3. После correction target setter получил index 7.
+
+### Независимый dumpsys-снимок в той же тестовой конфигурации
+
+В отдельном `dumpsys bluetooth_manager` после выбора 900 зафиксировано:
+
+- `Current Codec: LHDC V5`;
+- `mCodecSpecific1=32775 (0x8007)`;
+- `mIsPlaying: true`;
+- `LHDC quality mode: HIGH_900`;
+- `LHDC transmission bitrate: 900000`.
+
+A2DP history содержит следующие связанные события:
+
+| Событие | Время |
+|---|---:|
+| Codec config changed to 0x8007 | 12:58:08.298 |
+| Audio state STOPPED | 12:58:08.554 |
+| Audio state STARTED | 12:58:09.433 |
+
+Пауза между STOPPED и STARTED — около 879 ms. Это согласуется с краткой перенастройкой/перезапуском аудиопотока, но точная причина паузы не установлена.
+
+### Что доказывает результат
+
+В этой runtime-сессии совпали три независимых наблюдения: native encoder target setter получил index 7 со status 0; Android active codec config стала `0x8007`; QTI status сообщил `HIGH_900 / 900000`. Следовательно, исправленная QTI normalization больше не clamp'ит запрос 900 к `0x8003`.
+
+Frida patch изменил только память процесса Bluetooth. Он не менял файл на диске или Android-раздел; перезапуск `com.android.bluetooth` или reboot возвращает исходный код. Этот test выполнялся на уже whitelist-patched QTI library. Сравнение stock/patched файлов показало, что восемь исходных instruction bytes совпадают, но stock runtime вариант не тестировался.
+
+**Ограничения:** независимого post-patch HCI/RTP packet-rate measurement в этой сессии нет; `lhdcv5BT_get_bitrate` не был hooked в той же session; режим 1 Мбит/с не проверялся. Поэтому значение 900000 — согласованный QTI-reported bitrate state и активная codec configuration, а не независимое измерение фактической скорости медиапотока.
 
 ### Ошибка команды /proc/19024/maps в Windows CMD
 
