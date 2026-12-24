@@ -111,9 +111,7 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
             logAlways("Settings mapping enabled for the supported ROM");
             installClassLoadObservers();
             probeSettingsClasses(lpparam.classLoader, "handleLoadPackage");
-            if (VERBOSE_LOGGING) {
-                installSettingsA2dpRequestHook(lpparam.classLoader);
-            }
+            installSettingsA2dpRequestHook(lpparam.classLoader);
         } else {
             logAlways("Bluetooth native helper startup");
             loadNativeHelper();
@@ -268,7 +266,6 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
             installDialogPreferenceReadbackHook(targetClass);
         }
         if (name.endsWith(CONTROLLER_SUFFIX)) {
-            installWriteConfigurationPersistence(targetClass);
             installDialogPreferenceReadbackHook(targetClass);
         }
 
@@ -616,28 +613,63 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
                         @Override
                         protected void beforeHookedMethod(MethodHookParam param) {
                             log("Settings BluetoothA2dp.setCodecConfigPreference BEFORE: config="
-                                    + describeCodecConfig(param.args[1])
-                                    + "; caller=" + shortStackTrace());
+                                    + describeCodecConfig(param.args[1]));
                         }
 
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
-                            log("Settings BluetoothA2dp.setCodecConfigPreference AFTER: throwable="
-                                    + param.getThrowable());
+                            if (param.hasThrowable()) {
+                                logAlways("Settings A2DP codec preference request failed; not persisted");
+                                return;
+                            }
+
+                            try {
+                                Object device = param.args[0];
+                                Object requested = param.args[1];
+                                Object codecType = safeCall(requested, "getCodecType");
+                                if (!(codecType instanceof Number)
+                                        || ((Number) codecType).intValue() != LHDC_V5_CODEC_TYPE) {
+                                    return;
+                                }
+
+                                Object specific1 = safeCall(requested, "getCodecSpecific1");
+                                if (!(specific1 instanceof Number)) {
+                                    logAlways("LHDC V5 API request has no codecSpecific1; not persisted");
+                                    return;
+                                }
+
+                                long target = ((Number) specific1).longValue();
+                                Context context = currentApplicationContext();
+                                boolean saved = LhdcPreferenceStore.saveConfig(
+                                        context, device, requested);
+                                if (saved && target == 0x8009L) {
+                                    logAlways("Saved explicit LHDC V5 Auto selection; cleared manual override");
+                                } else if (saved) {
+                                    logAlways("Saved explicit LHDC V5 preference from BluetoothA2dp API: codecSpecific1=0x"
+                                            + Long.toHexString(target));
+                                } else {
+                                    logAlways("BluetoothA2dp API request observed, but persistence failed");
+                                }
+                            } catch (Throwable t) {
+                                logAlways("BluetoothA2dp preference persistence failed closed: "
+                                        + t.getClass().getSimpleName());
+                            }
                         }
                     });
-                    log("HOOK INSTALLED: " + method.toGenericString());
+                    logAlways("Settings BluetoothA2dp.setCodecConfigPreference persistence hook installed");
                 } catch (Throwable t) {
                     unmarkHooked(method);
-                    log("failed to hook Settings BluetoothA2dp.setCodecConfigPreference: " + t);
+                    logAlways("Settings BluetoothA2dp preference hook failed: "
+                            + t.getClass().getSimpleName());
                 }
             }
 
             if (!found) {
-                log("Settings BluetoothA2dp.setCodecConfigPreference(BluetoothDevice, BluetoothCodecConfig) not found");
+                logAlways("Settings BluetoothA2dp.setCodecConfigPreference(BluetoothDevice, BluetoothCodecConfig) not found");
             }
         } catch (Throwable t) {
-            log("Settings A2DP API diagnostic setup failed: " + t);
+            logAlways("Settings A2DP API persistence setup failed: "
+                    + t.getClass().getSimpleName());
         }
     }
 
