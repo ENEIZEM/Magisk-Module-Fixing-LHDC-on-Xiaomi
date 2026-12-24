@@ -102,4 +102,30 @@ HCI-захват подтверждает это состояние: после 
 
 Runtime-журналы подтверждают передачу `0x8007` через Java/JNI boundary и последующее активное событие с `0x8003`. Они не раскрывают native-функцию или условную ветвь, из-за которой активная конфигурация не соответствует отправленному запросу. Вызовы encoder setters, их аргументы и результат `lhdcv5BT_get_bitrate` в этих LSPosed-журналах непосредственно не наблюдаются; сведения о них приведены отдельно в [разборе логов](LOG_FINDINGS.ru.md) и [карте native-библиотек](NATIVE_LIBRARY_MAP.ru.md).
 
+## 7. Runtime-проверка QTI zero-limit correction (отдельный Frida-тест)
+
+Этот тест выполнялся отдельно от APK LSPosed 0.3.0-diagnostics. Frida подключалась к процессу `com.android.bluetooth` и изменила код только в памяти уже загруженной ARM64 `libbluetooth_qti.so`. Активный ELF был whitelist-patched; его SHA-256 — `6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14`.
+
+Перед записью скрипт проверил все восемь исходных instruction words в диапазоне QTI normalization. Все проверки прошли. После `Memory.patchCode` были прочитаны обратно и подтверждены все восемь новых последовательностей. Скрипт также установил наблюдательные hooks на три V5 encoder setters.
+
+| Encoder API | Аргумент | Return status |
+|---|---:|---:|
+| `lhdcv5BT_set_max_bitrate` | index 7 | 0 |
+| `lhdcv5BT_set_min_bitrate` | index 0 | 0 |
+| `lhdcv5BT_set_bitrate` | index 7 | 0 |
+
+Отдельный `dumpsys bluetooth_manager`, снятый после выбора 900, показал:
+
+- `Current Codec: LHDC V5`;
+- `mCodecSpecific1=32775 (0x8007)`;
+- `mIsPlaying: true`;
+- `LHDC quality mode: HIGH_900`;
+- `LHDC transmission bitrate: 900000`.
+
+A2DP history записал codec config `0x8007` в **12:58:08.298**. В **12:58:08.554** аудио-состояние перешло в `STOPPED`, а в **12:58:09.433** — в `STARTED`. Интервал — около **879 ms**; это согласуется с коротким перезапуском/перенастройкой аудиопотока, но само по себе не устанавливает причину паузы.
+
+**Результат:** native target setter получил index 7, активная Android codec config стала `0x8007`, а QTI state сообщил `HIGH_900 / 900000`. В отличие от прежнего Java-only теста, нормализация больше не возвращала целевое значение к `0x8003`.
+
+**Ограничения:** это временное изменение памяти процесса, не постоянный patch файла и не код внутри LSPosed APK. Перезапуск `com.android.bluetooth` или reboot возвращает исходные инструкции. Независимый HCI/RTP packet-rate capture после изменения не выполнялся; поэтому 900000 — согласованный QTI-reported state и активная конфигурация, но не независимое измерение медиапотока. Режим 1 Мбит/с не тестировался.
+
 Публичный отчёт содержит обезличенные производные наблюдения. Сырые HCI/LSPosed captures могут включать адреса Bluetooth-устройств и другую идентифицирующую metadata.
