@@ -53,7 +53,7 @@
 | ARM64 | `system/system_ext/lib64/libbluetooth_qti.so` | `0x48E228` | `CSET W0, EQ` → `MOV W0, #1` | `4fb92ba550d1287224a489ddc89ffa27f8000cb883eb2358c7d09376c64a3734` | `6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14` |
 | ARM32 Thumb | `system/system_ext/lib/libbluetooth_qti.so` | `0x2EB9C2` | возврат bool → `MOVS R0,#1; NOP; NOP` | `6c4c024a61c652fed253f435e141498b848c8db52f861011733068f8e1b0948e` | `a3bc3adb4f7c17917638a3cf4d12a352489fa9c08fd7389b2783c02e435d2dff` |
 
-Установщик и хостовый патчер отказываются работать с неизвестным исходным хэшем, проверяют границы смещения и сверяют итоговый хэш. Нельзя копировать смещения на другую сборку.
+Установщик не сканирует библиотеку в поисках похожих инструкций. Он сравнивает полный SHA-256 с известным исходным/уже пропатченным файлом, копирует библиотеку в systemless overlay и применяет фиксированное изменение по offset только к точному stock SHA. Затем проверяет итоговый SHA-256; неизвестные файлы отклоняются. Поэтому это не слепая подмена заранее собранным ELF, но и не универсальный signature scanner: offsets и hashes привязаны к этому build.
 
 ### Повторная сборка
 
@@ -106,7 +106,7 @@ python tools/patch_whitelist.py --arm32 libbluetooth_qti32.so --arm64 libbluetoo
 
 Изменять нужно обе функции в паре: writeConfigurationValues() и getCurrentA2dpSettingIndex(). Не менять ConfigStore, массив entryValues, codec fields 2–4, offload-свойства или внутренности энкодера ради этой правки.
 
-Системный Settings APK остаётся нетронутым и не переподписывается проектом. Обратимый runtime-hook LSPosed установлен и проверен: прямое преобразование Settings → Bluetooth подтверждено, но фактический переход энкодера на 900 кбит/с пока не достигнут. См. отчёт runtime-диагностики.
+Системный Settings APK остаётся нетронутым и не переподписывается проектом. Runtime LSPosed подтвердил прямое преобразование Settings → Bluetooth; обратный reader hook не найден. До native-коррекции Java-only тест не достигал 900 кбит/с. Последующий отдельный Frida in-memory тест исправленной QTI normalization подтвердил active `0x8007` и QTI state `HIGH_900 / 900000`; независимое измерение post-patch медиапотока ещё не выполнено. См. отчёт runtime-диагностики и карту native-библиотек.
 
 ## Дополнительный модуль LSPosed
 
@@ -116,15 +116,15 @@ python tools/patch_whitelist.py --arm32 libbluetooth_qti32.so --arm64 libbluetoo
 
 ### Результат runtime-теста
 
-Runtime-проверка сборки 0.3.0-diagnostics подтвердила следующее: При выборе 256 кбит/с значение `0x8000 → 0x8003` преобразовалось правильно, после чего изменились активный кодек и формат HCI-медиапотока. При выборе 900 кбит/с значение `0x8003 → 0x8007` преобразовалось корректно; оно дошло до BluetoothA2dp, A2dpService, A2dpCodecConfig и A2dpNativeInterface, Java/JNI-обёртка которого вернула `true`. Следующее событие активной конфигурации всё равно сообщило `0x8003`, а энкодер/dump остались на LOW_256 / 256000 бит/с.
+Java-only runtime-проверка сборки 0.3.0-diagnostics подтвердила: 256 кбит/с преобразуется из `0x8000` в `0x8003` и меняет активный кодек/HCI-медиапоток; 900 кбит/с преобразуется из `0x8003` в `0x8007`, доходит до BluetoothA2dp, A2dpService, A2dpCodecConfig и A2dpNativeInterface, а Java/JNI-обёртка возвращает `true`. До исправления QTI normalization следующее активное событие всё равно сообщало `0x8003` / LOW_256.
 
-Это доказывает, что LSPosed-модуль выполняет маппинг Settings и отправляет исправленный запрос. Однако поток на 900 кбит/с пока не достигнут. Участок ниже Java/native interface, который возвращает или выбирает `0x8003`, ещё не установлен. Журналы не доказывают, что причина в наушниках.
+Отдельный Frida in-memory тест позднее исправил восемь инструкций QTI normalization в памяти Bluetooth process. Setter-вызовы получили max=7, min=0 и target=7 (status 0); отдельный dumpsys показал активный `0x8007` и `HIGH_900 / 900000`. Это подтверждает native correction для проверенной ARM64 patched library, но не измеряет независимо скорость медиапотока. Frida-тест не является функцией текущего LSPosed APK.
 
 ### Известные ограничения хуков
 
 Runtime-журнал сообщает, что обратный хук чтения текущей строки не найден в `BluetoothQualityDialogPreferenceController`; отображение обратного readback пока не проверено. Также диагностическая попытка перехвата абстрактного базового `writeConfigurationValues(int)` завершается ошибкой, но хук конкретного override установлен и работает. Перехват abstract base method не даёт дополнительного покрытия: конкретный override уже перехватывается и выполняется.
 
-См. [отчёт runtime-диагностики](LSPOSED_RUNTIME_DIAGNOSTICS.ru.md) и [README LSPosed-модуля](../lsposed-module/README.ru.md). APK является debug-сборкой; его нужно держать отдельно от основного Magisk-модуля, пока проблема фактического битрейта не решена и не подтверждена.
+См. [отчёт runtime-диагностики](LSPOSED_RUNTIME_DIAGNOSTICS.ru.md) и [README LSPosed-модуля](../lsposed-module/README.ru.md). Текущий APK остаётся отдельной debug-сборкой. Он содержит Java mapping и диагностические hooks, но пока не содержит native/JNI helper для QTI patch.
 
 ## Источники
 
