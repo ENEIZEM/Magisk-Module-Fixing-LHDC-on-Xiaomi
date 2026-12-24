@@ -20,7 +20,8 @@ Developer options / Settings
   -> Bluetooth service:
        A2dpService / A2dpCodecConfig / A2dpNativeInterface
   -> libbluetooth_qti_jni.so (JNI boundary)
-  -> libbluetooth_qti.so (Qualcomm A2DP / LHDC codec integration)
+  -> libbluetooth_qti.so (QTI A2DP / LHDC V5 config parsing and normalization)
+       -> zero-limit max/min normalization
   -> liblhdcv5BT_enc.so (LHDC V5 encoder API)
   -> liblhdcv5.so (LHDC V5 codec backend)
   -> encoded A2DP media packets
@@ -67,11 +68,19 @@ Developer options / Settings
 
 ### Whitelist patch и runtime evidence
 
-Активный ARM64 path в process maps: `/system_ext/lib64/libbluetooth_qti.so`. В В диагностических метаданных записан SHA-256:
+Активный ARM64 path в process maps: `/system_ext/lib64/libbluetooth_qti.so`. SHA-256 активного patched файла:
 
 `6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14`
 
-Это хэш пропатченной ARM64-библиотеки, ожидаемый основным Magisk whitelist-fix. Диагностический снимок, таким образом, зафиксировал пропатченную библиотеку.
+Это точный результат whitelist-патча основного Magisk-модуля. В известном ARM64 бинарнике он меняет 4 байта по file offset `0x48E228`; ARM32 Thumb-вариант меняет 6 байт по `0x2EB9C2`. Установщик не выбирает произвольный готовый ELF: он ищет on-device библиотеку с одним из известных полных SHA-256, копирует её в systemless overlay, применяет фиксированный патч только к известному stock SHA и сверяет итоговый SHA. Неизвестный бинарник отклоняется. Это SHA-guarded fixed-offset patching, а не поиск кода по сигнатурам/сканирование инструкций.
+
+Приватный исследовательский репозиторий содержит обе ARM64 comparison copies: stock `libbluetooth_qti.so` и `qti64_patched.so`. Их побайтное сравнение подтвердило, что:
+
+- оба файла имеют размер 6,980,240 bytes;
+- различаются только 4 байта в `0x48E228–0x48E22B`;
+- все восемь инструкций в zero-limit normalization range совпадают побайтно.
+
+Следовательно, whitelist-патч не сдвинул функции и не изменил инструкции в диапазоне zero-limit correction. Но runtime-проверка zero-limit patch пока выполнялась только на уже whitelist-patched библиотеке; stock runtime-вариант не тестировался.
 
 При этом в диагностическом logcat около `22:04:16` повторяется сообщение:
 
@@ -133,17 +142,72 @@ LSPosed runtime records показывают:
 
 Итак, Java mapping исправлен и запрос доходит до native interface, но активная codec configuration не переходит на `0x8007`. Возврат `true` от JNI/API не доказывает, что encoder изменил bitrate.
 
-## Неустановленные участки native-конфигурации
+## QTI zero-limit normalization: подтверждённая native-логика
 
-В исследованных библиотеках обнаружены QTI-функции `A2DP_VendorAdjustCodecLhdcV5` и `A2dpLhdcToHalConfig`, а также отдельные encoder API для задания текущей цели, максимума, минимума и ABR-коррекции. Runtime-логи показывают, что для режима 900 кбит/с QTI выставляет максимум `LHDCV5_QUALITY_HIGH`, а текущую цель — `LHDCV5_QUALITY_LOW3`. Следующее активное событие Android Bluetooth содержит `codecSpecific1=0x8003`.
+Read-only Frida traces локализовали причину clamp в ARM64 `libbluetooth_qti.so`:
 
-Пока не прослежены:
-- преобразование входящего `codecSpecific1` и vendor quality mode в аргументы `lhdcv5BT_set_bitrate` и `lhdcv5BT_set_max_bitrate`;
-- соответствие внутренних enum `LOW3`, `LOW4` и `HIGH` конкретному битрейту текущей версии encoder;
-- источник активного callback с `0x8003` после отправки `0x8007`;
-- порядок и условия вызовов encoder `set` / `adjust` / `get` при обычном и ABR режимах.
+- `lhdc_qti_config_trace.js` зафиксировал вход codec parser и чтение peer bitrate fields;
+- `lhdc_qti_source_trace.js` отделил сохранённую config от peer-derived P7;
+- `lhdc_qti_user_config_trace.js`, `lhdc_qti_setter_trace.js` и `lhdc_qti_lifecycle_trace.js` показали путь user config, active object, vtable и структуру config object;
+- `lhdc_qti_mutation_trace.js` локализовал копирование/изменение user и active config;
+- `lhdc_qti_normalize_trace.js` показал оба clamp branch и запись неправильного значения в saved user config.
 
-Наличие имен функций и экспортов подтверждает существование API, но не раскрывает сигнатуры, аргументы, handle lifecycle и ветвление caller-side кода. Java hooks подтверждают только путь до JNI/native interface; они не устанавливают внутренний native call graph.
+В активном объекте `object+0xc8` содержит active codecSpecific1, `object+0x1c8` — saved user value, `object+0x208` — secondary config. На входе normalizer saved user value был `0x8007`, active value — `0x8003`, а `x24=11` (quality index 7 со внутренним смещением +4). При P7 max=0 старый lookup вернул `x25=7`; сравнение `11 > 7` привело к записи `0x8003` по VA `0x490944`. После min lookup saved config копировалась в active config.
+
+Нули P7 означают отсутствие предела, а не фиксированный bitrate. Для внутренней шкалы index+4 корректные таблицы таковы:
+
+| P7 max field | Threshold | Смысл |
+|---:|---:|---|
+| 0x00 | 12 | no upper cap / 1000 |
+| 0x10 | 9 | max 400 |
+| 0x20 | 10 | max 500 |
+| 0x30 | 11 | max 900 |
+
+| P7 min field | Threshold | Смысл для этого firmware |
+|---:|---:|---|
+| 0x00 | 4 | no lower floor / 64 |
+| 0x40 | 5 | min 128 |
+| 0x80 | 7 | min 256 |
+| 0xC0 | 9 | min 400 |
+
+### Восемь ARM64 instruction replacements
+
+Все значения ниже относятся к точному QTI ELF SHA-256 `6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14`. Для этого ELF PT_LOAD segment, покрывающий диапазон, имеет совпадающие p_offset и p_vaddr, поэтому указанный VA совпадает с file offset. Это частное свойство данного ELF, не общее правило для всех библиотек.
+
+| ELF VA / file offset | Старые байты | Новые байты | Назначение |
+|---:|---|---|---|
+| 0x4908f8 | `e9 a0 80 52` | `89 21 81 52` | max table low half |
+| 0x4908fc | `c9 e0 a0 72` | `49 61 a1 72` | max table high half |
+| 0x49090c | `19 09 00 12` | `19 0d 00 12` | max lookup mask: 7 → 15 |
+| 0x490918 | `08 09 40 92` | `08 0d 40 92` | max clamp mask: 7 → 15 |
+| 0x490954 | `09 20 80 52` | `89 a0 80 52` | min table low half |
+| 0x490958 | `69 a0 a0 72` | `e9 20 a1 72` | min table high half |
+| 0x490968 | `19 09 00 12` | `19 0d 00 12` | min lookup mask: 7 → 15 |
+| 0x490974 | `08 09 40 92` | `08 0d 40 92` | min clamp mask: 7 → 15 |
+
+### Runtime evidence and patch candidates
+
+`lhdc_qti_zero_limit_runtime_test.js` проверил все восемь исходных instruction words, изменил загруженный image через Frida `Memory.patchCode` и проверил все восемь новых последовательностей. Затем encoder hooks зафиксировали `set_max_bitrate(index=7)`, `set_min_bitrate(index=0)`, `set_bitrate(index=7)`; все вызовы завершились status 0. Отдельный dumpsys показал активный `codecSpecific1=0x8007`, `HIGH_900`, `900000` и playback active.
+
+Offline SHA-256 после применения тех же восьми replacements:
+
+- stock SHA `4fb92ba550d1287224a489ddc89ffa27f8000cb883eb2358c7d09376c64a3734` → `152e6f8365e6d5d64a67e510a677f187385340a46af2ba988f67bf8143a2779b`;
+- whitelist-patched SHA `6efcef4bae6ec535d7874fc3e2da7f833effbd8b88ff53c0c9c9fec3d6efdd14` → `6bdf15cd260af4485c036e043ac89e1347373fd7882b1ff0e91e2392bc5a5727`.
+
+Оба файла — только расчётные offline candidates; постоянная установка или runtime-тест кандидата stock+zero-limit patch не выполнялись. ARM32-вариант этого zero-limit patch не разработан и не проверен. Не публиковать proprietary ELF файлы.
+
+## Ограничения интерпретации и статус
+
+- Активный runtime test был выполнен на уже whitelist-patched ARM64 QTI library. Сравнение stock/patched ELF показывает одинаковые bytes во всех восьми patch sites, но не заменяет тест на stock runtime.
+- Frida in-memory patch не изменяет библиотеку на диске и теряется после перезапуска Bluetooth process или reboot.
+- Текущий LSPosed APK содержит Java mapping и диагностические hooks, но не содержит native/JNI helper для eight-instruction patch.
+- Для переноса в LSPosed потребуется native helper в процессе `com.android.bluetooth`, точное событие после загрузки QTI library и до первого вызова normalizer, hash/build/byte guards, безопасное изменение page permissions, cache flush, verification и clean refusal on any mismatch.
+- Runtime QTI state и Android active codec config подтверждают HIGH_900 / 900000 после теста. Независимое измерение post-patch HCI/RTP media-stream throughput и режим 1 Mbps ещё не выполнены.
+- `isSelectable=true` и JNI return `true` сами по себе не подтверждают bitrate.
+- ELF VA, file offset и runtime process address различаются; runtime address зависит от load bias/ASLR.
+- Не менять backend `g_bitrate_table_48k`: таблица уже содержит 900 и 1000.
+
+См. [native bitrate investigation](NATIVE_BITRATE_INVESTIGATION.ru.md), [Frida tools README](../tools/README.ru.md) и [log findings](LOG_FINDINGS.ru.md).
 
 
 ## Ограничения интерпретации
