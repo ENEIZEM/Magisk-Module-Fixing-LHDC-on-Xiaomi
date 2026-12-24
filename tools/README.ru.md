@@ -19,6 +19,7 @@ Python-утилиты запускаются с локальной копией 
 
 | Скрипт | Назначение и полученный результат |
 |---|---|
+| [lhdc_settings_preference_trace.js](frida/lhdc_settings_preference_trace.js) | Read-only трассировка диалога LHDC в настройках разработчика Xiaomi: перечисляет методы/поля ConfigStore и controller, записывает выбор/чтение preference и вызовы provider сохранения модуля. |
 | [lhdc_v5_trace.js](frida/lhdc_v5_trace.js) | Напрямую перехватывает exports V5 encoder: set target/max/min, get bitrate и ABR adjustment. Это обходит зависимость от QTI PLT, где адреса функций могут разрешаться через dlopen/dlsym. |
 | [lhdc_qti_config_trace.js](frida/lhdc_qti_config_trace.js) | Отслеживает QTI parser callback, разбор codec info, чтение P7/quality word и выбранное состояние bitrate в QTI. |
 | [lhdc_qti_setter_trace.js](frida/lhdc_qti_setter_trace.js) | Облегчённая трассировка config-copy setter и parser callback; фиксирует входную конфигурацию, object+0xc8, vtable и caller. |

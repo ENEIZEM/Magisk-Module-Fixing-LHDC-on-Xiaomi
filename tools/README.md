@@ -19,6 +19,7 @@ All offsets in the QTI tracing scripts refer to the verified ARM64 build of libb
 
 | Script | Purpose and result |
 |---|---|
+| [lhdc_settings_preference_trace.js](frida/lhdc_settings_preference_trace.js) | Read-only trace of the Xiaomi Developer-options LHDC dialog: enumerates ConfigStore/controller methods and fields, records preference selection/readback calls, and observes calls to the module's persistence provider. |
 | [lhdc_v5_trace.js](frida/lhdc_v5_trace.js) | Hooks exported V5 encoder APIs directly: set target/max/min, get bitrate and ABR adjustment. This avoids relying on QTI PLT entries where function pointers are resolved through dlopen/dlsym. |
 | [lhdc_qti_config_trace.js](frida/lhdc_qti_config_trace.js) | Traces the QTI parser callback, codec-info parser, P7/quality word reads and the selected QTI bitrate state. |
 | [lhdc_qti_setter_trace.js](frida/lhdc_qti_setter_trace.js) | Lightweight trace of the QTI config-copy setter and parser callback; records the incoming config, object+0xc8, vtable and caller. |
