@@ -21,10 +21,12 @@ import java.util.Set;
  * Runtime-only correction for the Xiaomi Android 13 Settings LHDC preference.
  * The module scopes itself to Settings and Bluetooth on the supported build.
  *
- * Settings diagnostics:
- *  - observe both ClassLoader.loadClass overloads;
- *  - resolve known Settings Bluetooth classes directly through the app loader;
- *  - trace UI write -> ConfigStore setter -> createCodecConfig -> UI readback.
+ * Settings mapping:
+ *  - observe ClassLoader.loadClass to find the OEM ConfigStore;
+ *  - translate the selected menu row before the ConfigStore stores the value.
+ * The inverse codec-index-to-menu utility remains unit-tested, but no reverse
+ * readback hook is installed because no matching reader method was found on
+ * the validated Settings build.
  *
  * Bluetooth diagnostics:
  *  - log incoming and resulting A2DP codec configurations around
