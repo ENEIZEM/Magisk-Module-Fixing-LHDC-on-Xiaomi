@@ -1,8 +1,14 @@
 package org.eneizem.lhdcbitratefix;
 
 import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Process;
+import android.os.SystemClock;
 import android.util.Log;
+
+import de.robv.android.xposed.AndroidAppHelper;
 
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
@@ -10,30 +16,31 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Runtime-only correction for the Xiaomi Android 13 Settings LHDC preference.
  * The module scopes itself to Settings and Bluetooth on the supported build.
  *
- * Settings mapping:
- *  - observe ClassLoader.loadClass to find the OEM ConfigStore;
- *  - translate the selected menu row before the ConfigStore stores the value.
- * The inverse codec-index-to-menu utility remains unit-tested, but no reverse
- * readback hook is installed because no matching reader method was found on
- * the validated Settings build.
+ * Settings mapping and persistence:
+ *  - translate the selected LHDC V5 menu row before the OEM ConfigStore stores it;
+ *  - persist the resulting codec configuration per paired A2DP device;
+ *  - restore the selected row when the developer-options dialog is reopened.
  *
- * Bluetooth diagnostics:
- *  - log incoming and resulting A2DP codec configurations around
- *    A2dpStateMachine.processCodecConfigEvent;
- *  - log codecConfigUpdated before the A2DP state is broadcast.
+ * Bluetooth-process integration:
+ *  - load the guarded QTI native helper;
+ *  - after A2DP codec negotiation, reapply a saved LHDC V5 configuration for
+ *    that same device, but only when LHDC V5 is the active codec and the
+ *    stored configuration is selectable.
  *
- * Bluetooth-process hooks are read-only: they do not alter arguments or results.
+ * The provider stores a hash of the Bluetooth address, never the address itself.
  */
 public final class LhdcBitrateHook implements IXposedHookLoadPackage {
     private static final String TAG = "[LHDC-V5-Bitrate-Fix]";
@@ -51,10 +58,17 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
     private static final String CONFIG_STORE_SUFFIX = "BluetoothA2dpConfigStore";
     private static final String CONTROLLER_SUFFIX =
             "BluetoothLHDCAudioQualityPreferenceController";
+    private static final String ABSTRACT_DIALOG_CONTROLLER_SUFFIX =
+            "AbstractBluetoothDialogPreferenceController";
     private static final String CODEC_CONFIG_CLASS = "android.bluetooth.BluetoothCodecConfig";
     private static final String CODEC_STATUS_CLASS = "android.bluetooth.BluetoothCodecStatus";
     private static final String A2DP_STATE_MACHINE_CLASS =
             "com.android.bluetooth.a2dp.A2dpStateMachine";
+    private static final String A2DP_SERVICE_CLASS =
+            "com.android.bluetooth.a2dp.A2dpService";
+    private static final int LHDC_V5_CODEC_TYPE = 19;
+    private static final long REAPPLY_DELAY_MS = 400L;
+    private static final long REAPPLY_COOLDOWN_MS = 3000L;
 
     private static final String[] DIRECT_CLASS_CANDIDATES = {
             SETTINGS_BT_PREFIX + "AbstractBluetoothDialogPreferenceController",
@@ -65,6 +79,10 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
 
     private static final Set<Method> HOOKED_METHODS =
             Collections.synchronizedSet(new HashSet<Method>());
+    private static final Set<String> PENDING_REAPPLY =
+            ConcurrentHashMap.newKeySet();
+    private static final ConcurrentHashMap<String, Long> LAST_REAPPLY =
+            new ConcurrentHashMap<>();
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
@@ -99,6 +117,7 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
         } else {
             logAlways("Bluetooth native helper startup");
             loadNativeHelper();
+            installBluetoothPreferenceReapply(lpparam.classLoader);
             if (VERBOSE_LOGGING) {
                 installBluetoothDiagnostics(lpparam.classLoader);
             }
@@ -226,6 +245,7 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
         String lowerName = className.toLowerCase(java.util.Locale.ROOT);
         if (className.endsWith(CONFIG_STORE_SUFFIX)
                 || className.endsWith(CONTROLLER_SUFFIX)
+                || className.endsWith(ABSTRACT_DIALOG_CONTROLLER_SUFFIX)
                 || lowerName.contains("bluetoothqualitydialogpreferencecontroller")) {
             log("target Settings class detected: " + className + " via " + overload
                     + "; definingLoader=" + describeLoader(loadedClass.getClassLoader()));
@@ -243,6 +263,12 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
         String name = targetClass.getName();
         if (name.endsWith(CONFIG_STORE_SUFFIX)) {
             installConfigStoreHook(targetClass);
+        }
+        if (name.endsWith(ABSTRACT_DIALOG_CONTROLLER_SUFFIX)) {
+            installDialogPreferenceReadbackHook(targetClass);
+        }
+        if (name.endsWith(CONTROLLER_SUFFIX)) {
+            installWriteConfigurationPersistence(targetClass);
         }
 
         if (VERBOSE_LOGGING && (name.endsWith(CONTROLLER_SUFFIX)
@@ -345,6 +371,164 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
                 }
             }
         }
+    }
+
+
+    /**
+     * Persists the exact codec configuration produced by the OEM LHDC quality
+     * controller. This hook is on the concrete writeConfigurationValues(int)
+     * method, which is reached only for an explicit dialog selection.
+     */
+    private static void installWriteConfigurationPersistence(Class<?> targetClass) {
+        boolean found = false;
+        for (Class<?> current = targetClass; current != null; current = current.getSuperclass()) {
+            for (Method method : current.getDeclaredMethods()) {
+                if (!"writeConfigurationValues".equals(method.getName())) {
+                    continue;
+                }
+                Class<?>[] params = method.getParameterTypes();
+                if (params.length != 1 || params[0] != int.class) {
+                    continue;
+                }
+
+                found = true;
+                if (!markHooked(method)) {
+                    continue;
+                }
+                try {
+                    XposedBridge.hookMethod(method, new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            if (param.hasThrowable()) {
+                                return;
+                            }
+                            try {
+                                Object device = safeCall(param.thisObject, "getA2dpActiveDevice");
+                                Object store = safeGetField(
+                                        param.thisObject, "mBluetoothA2dpConfigStore");
+                                Object config = safeCall(store, "createCodecConfig");
+                                Context context = AndroidAppHelper.currentApplication();
+                                if (device == null || config == null || context == null) {
+                                    logAlways("LHDC preference was not persisted: device, ConfigStore, or context unavailable");
+                                    return;
+                                }
+
+                                Object codecType = safeCall(config, "getCodecType");
+                                if (!(codecType instanceof Number)
+                                        || ((Number) codecType).intValue() != LHDC_V5_CODEC_TYPE) {
+                                    return;
+                                }
+
+                                Object specific1 = safeCall(config, "getCodecSpecific1");
+                                if (!(specific1 instanceof Number)) {
+                                    logAlways("LHDC preference was not persisted: codecSpecific1 unavailable");
+                                    return;
+                                }
+
+                                long target = ((Number) specific1).longValue();
+                                boolean saved = LhdcPreferenceStore.saveConfig(
+                                        context, device, config);
+                                if (saved && target == 0x8009L) {
+                                    logAlways("Auto selected; cleared the saved LHDC V5 override");
+                                } else if (saved) {
+                                    logAlways("Saved LHDC V5 preference: codecSpecific1=0x"
+                                            + Long.toHexString(target));
+                                } else {
+                                    logAlways("LHDC preference persistence rejected the ConfigStore value");
+                                }
+                            } catch (Throwable t) {
+                                logAlways("LHDC preference persistence failed closed: "
+                                        + t.getClass().getSimpleName());
+                            }
+                        }
+                    });
+                    logAlways("Settings LHDC preference persistence hook installed");
+                } catch (Throwable t) {
+                    unmarkHooked(method);
+                    logAlways("Settings preference persistence hook failed: "
+                            + t.getClass().getSimpleName());
+                }
+            }
+        }
+
+        if (!found) {
+            logAlways("Settings writeConfigurationValues(int) not found; persistent selection hook unavailable");
+        }
+    }
+
+    /**
+     * The dialog's callback asks getCurrentConfigIndex() when it opens. Return
+     * the persisted menu row for this paired device, rather than the OEM
+     * controller's transient/default row.
+     */
+    private static void installDialogPreferenceReadbackHook(Class<?> targetClass) {
+        boolean found = false;
+        for (Class<?> current = targetClass; current != null; current = current.getSuperclass()) {
+            for (Method method : current.getDeclaredMethods()) {
+                if (!"getCurrentConfigIndex".equals(method.getName())
+                        || method.getParameterTypes().length != 0
+                        || method.getReturnType() != int.class) {
+                    continue;
+                }
+                found = true;
+                if (!markHooked(method)) {
+                    continue;
+                }
+                try {
+                    XposedBridge.hookMethod(method, new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            if (param.hasThrowable()) {
+                                return;
+                            }
+                            try {
+                                Context context = AndroidAppHelper.currentApplication();
+                                Object device = safeCall(param.thisObject, "getA2dpActiveDevice");
+                                Bundle saved = LhdcPreferenceStore.loadConfig(context, device);
+                                if (saved == null) {
+                                    return;
+                                }
+                                long specific1 = saved.getLong("codecSpecific1", 0L);
+                                int menuPosition = QualityMapping.toMenuPosition(specific1);
+                                if (menuPosition != QualityMapping.NO_MAPPING) {
+                                    param.setResult(menuPosition);
+                                }
+                            } catch (Throwable t) {
+                                log("LHDC preference readback failed: " + t);
+                            }
+                        }
+                    });
+                    logAlways("Settings LHDC dialog readback hook installed");
+                } catch (Throwable t) {
+                    unmarkHooked(method);
+                    logAlways("Settings preference readback hook failed: "
+                            + t.getClass().getSimpleName());
+                }
+            }
+        }
+        if (!found) {
+            logAlways("Abstract dialog getCurrentConfigIndex() not found; OEM readback remains unchanged");
+        }
+    }
+
+    private static Object safeGetField(Object receiver, String fieldName) {
+        if (receiver == null) {
+            return null;
+        }
+        for (Class<?> current = receiver.getClass(); current != null;
+             current = current.getSuperclass()) {
+            try {
+                Field field = current.getDeclaredField(fieldName);
+                field.setAccessible(true);
+                return field.get(receiver);
+            } catch (NoSuchFieldException ignored) {
+                // Continue through the superclass chain.
+            } catch (Throwable t) {
+                log("read field " + fieldName + " failed: " + t);
+                return null;
+            }
+        }
+        return null;
     }
 
     private static void installWriteConfigurationDiagnostics(Class<?> targetClass) {
@@ -475,6 +659,186 @@ public final class LhdcBitrateHook implements IXposedHookLoadPackage {
             out.append(name).append("#").append(element.getMethodName());
         }
         return out.toString();
+    }
+
+
+    /**
+     * Reapplies the last explicitly selected LHDC V5 configuration after the
+     * peer's codec capabilities have been negotiated. A2dpService emits this
+     * callback for the newly negotiated status, so the retry is deferred
+     * slightly and then re-reads the live status before sending the request.
+     */
+    private static void installBluetoothPreferenceReapply(ClassLoader loader) {
+        if (loader == null) {
+            logAlways("Bluetooth preference restoration skipped: null ClassLoader");
+            return;
+        }
+        try {
+            Class<?> serviceClass = loader.loadClass(A2DP_SERVICE_CLASS);
+            Class<?> deviceClass = loader.loadClass("android.bluetooth.BluetoothDevice");
+            Class<?> statusClass = loader.loadClass(CODEC_STATUS_CLASS);
+            boolean found = false;
+
+            for (Method method : serviceClass.getDeclaredMethods()) {
+                if (!"codecConfigUpdated".equals(method.getName())) {
+                    continue;
+                }
+                Class<?>[] params = method.getParameterTypes();
+                if (params.length != 3 || !deviceClass.equals(params[0])
+                        || !statusClass.equals(params[1]) || params[2] != boolean.class) {
+                    continue;
+                }
+                found = true;
+                if (!markHooked(method)) {
+                    continue;
+                }
+                try {
+                    XposedBridge.hookMethod(method, new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            if (!param.hasThrowable()) {
+                                scheduleSavedPreferenceReapply(
+                                        param.thisObject, param.args[0], param.args[1]);
+                            }
+                        }
+                    });
+                    logAlways("Bluetooth saved-preference restoration hook installed");
+                } catch (Throwable t) {
+                    unmarkHooked(method);
+                    logAlways("Bluetooth restoration hook failed: "
+                            + t.getClass().getSimpleName());
+                }
+            }
+
+            if (!found) {
+                logAlways("A2dpService.codecConfigUpdated callback not found; automatic restoration unavailable");
+            }
+        } catch (Throwable t) {
+            logAlways("Bluetooth preference restoration setup failed closed: "
+                    + t.getClass().getSimpleName());
+        }
+    }
+
+    private static void scheduleSavedPreferenceReapply(
+            Object service, Object device, Object callbackStatus) {
+        try {
+            Context context = AndroidAppHelper.currentApplication();
+            String address = getBluetoothAddress(device);
+            if (context == null || address == null) {
+                return;
+            }
+            Bundle saved = LhdcPreferenceStore.loadConfig(context, device);
+            if (saved == null) {
+                return;
+            }
+
+            Object config = safeCall(callbackStatus, "getCodecConfig");
+            Object codecType = safeCall(config, "getCodecType");
+            if (!(codecType instanceof Number)
+                    || ((Number) codecType).intValue() != LHDC_V5_CODEC_TYPE) {
+                return;
+            }
+            long target = saved.getLong("codecSpecific1", 0L);
+            Object activeValue = safeCall(config, "getCodecSpecific1");
+            if (!(activeValue instanceof Number)) {
+                return;
+            }
+            long active = ((Number) activeValue).longValue();
+            String deviceKey = LhdcPreferenceStore.deviceKey(address);
+            if (deviceKey == null) {
+                return;
+            }
+            String token = deviceKey + ":" + Long.toHexString(target);
+            if (active == target) {
+                LAST_REAPPLY.remove(token);
+                return;
+            }
+
+            long now = SystemClock.elapsedRealtime();
+            Long last = LAST_REAPPLY.get(token);
+            if (last != null && now - last < REAPPLY_COOLDOWN_MS) {
+                return;
+            }
+            if (!PENDING_REAPPLY.add(token)) {
+                return;
+            }
+            LAST_REAPPLY.put(token, now);
+
+            Handler handler = new Handler(Looper.getMainLooper());
+            handler.postDelayed(() -> {
+                try {
+                    applySavedPreference(service, device, token);
+                } finally {
+                    PENDING_REAPPLY.remove(token);
+                }
+            }, REAPPLY_DELAY_MS);
+        } catch (Throwable t) {
+            log("schedule saved LHDC preference failed: " + t);
+        }
+    }
+
+    private static void applySavedPreference(Object service, Object device, String token) {
+        try {
+            Context context = AndroidAppHelper.currentApplication();
+            Bundle saved = LhdcPreferenceStore.loadConfig(context, device);
+            if (saved == null) {
+                return;
+            }
+
+            Object status = safeCallWithArg(service, "getCodecStatus", device);
+            if (status == null) {
+                return;
+            }
+            Object current = safeCall(status, "getCodecConfig");
+            Object codecType = safeCall(current, "getCodecType");
+            if (!(codecType instanceof Number)
+                    || ((Number) codecType).intValue() != LHDC_V5_CODEC_TYPE) {
+                return;
+            }
+            Object activeValue = safeCall(current, "getCodecSpecific1");
+            if (!(activeValue instanceof Number)) {
+                return;
+            }
+            long target = saved.getLong("codecSpecific1", 0L);
+            if (((Number) activeValue).longValue() == target) {
+                LAST_REAPPLY.remove(token);
+                return;
+            }
+
+            Class<?> configClass = current.getClass();
+            Constructor<?> constructor = configClass.getDeclaredConstructor(
+                    int.class, int.class, int.class, int.class, int.class,
+                    long.class, long.class, long.class, long.class);
+            constructor.setAccessible(true);
+            Object requested = constructor.newInstance(
+                    saved.getInt("codecType"),
+                    saved.getInt("codecPriority"),
+                    saved.getInt("sampleRate"),
+                    saved.getInt("bitsPerSample"),
+                    saved.getInt("channelMode"),
+                    saved.getLong("codecSpecific1"),
+                    saved.getLong("codecSpecific2"),
+                    saved.getLong("codecSpecific3"),
+                    saved.getLong("codecSpecific4"));
+
+            Object selectable = safeCallWithArg(status, "isCodecConfigSelectable", requested);
+            if (!(selectable instanceof Boolean) || !((Boolean) selectable)) {
+                logAlways("Saved LHDC V5 configuration is not selectable for the connected peer; not applying it");
+                return;
+            }
+
+            XposedHelpers.callMethod(service, "setCodecConfigPreference", device, requested);
+            logAlways("Reapply request submitted for saved LHDC V5 preference: codecSpecific1=0x"
+                    + Long.toHexString(target));
+        } catch (Throwable t) {
+            logAlways("Saved LHDC V5 reapply failed closed: "
+                    + t.getClass().getSimpleName());
+        }
+    }
+
+    private static String getBluetoothAddress(Object device) {
+        Object value = safeCall(device, "getAddress");
+        return value instanceof String ? (String) value : null;
     }
 
     private static void installBluetoothDiagnostics(ClassLoader loader) {
