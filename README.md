@@ -86,7 +86,7 @@ This is consistent evidence for the active codec configuration and QTI-reported 
 - [Analysis tools](tools/README.md)
 - [LSPosed APK README](lsposed-module/README.md)
 
-Proprietary vendor binaries and raw Bluetooth/HCI captures are not distributed. The headphone model is intentionally not named; references are to headphones supporting LHDC V5 and up to 1 Mbps on this codec.
+Proprietary vendor binaries and raw Bluetooth/HCI captures are not distributed. Runtime tests refer to headphones supporting LHDC V5 and up to 1 Mbps on this codec.
 
 ## Contact and support
 
