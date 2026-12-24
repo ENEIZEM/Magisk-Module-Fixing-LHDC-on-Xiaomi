@@ -1,9 +1,9 @@
 'use strict';
 
-// EPHEMERAL TEST ONLY: correct the LHDC V5 min/max table normalization
-// inside the live libbluetooth_qti.so of the verified sweet firmware build.
-// This does not modify any file or Android partition. Restart Bluetooth or
-// reboot to discard the in-memory change.
+// TEMPORARY IN-MEMORY TEST ONLY.
+// Correct the LHDC V5 P7 min/max normalization in the live, verified QTI
+// library. No file or Android partition is modified. Restart Bluetooth/reboot
+// to restore the stock code.
 
 const QTI_NAME = 'libbluetooth_qti.so';
 const ENC_NAME = 'liblhdcv5BT_enc.so';
@@ -24,78 +24,33 @@ const PATCHES = [
 ];
 
 function bytesFromHex(s) {
-  return s.trim().split(/\\s+/).map(x => parseInt(x, 16));
+  // One backslash is intentional: split on ordinary whitespace.
+  return s.trim().split(/\s+/).map(x => parseInt(x, 16));
 }
+
 function readBytes(address, size) {
-  return Array.from(new Uint8Array(address.readByteArray(size)));
+  const data = address.readByteArray(size);
+  if (data === null) throw new Error('readByteArray returned null at ' + address);
+  return Array.from(new Uint8Array(data));
 }
+
 function toHex(bytes) {
   return bytes.map(x => x.toString(16).padStart(2, '0')).join(' ');
 }
+
 function equalBytes(a, b) {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
 }
 
-if (Process.arch !== 'arm64') {
-  throw new Error('Expected arm64 process; refusing to patch. arch=' + Process.arch);
-}
-
-const qti = Process.findModuleByName(QTI_NAME);
-if (qti === null) throw new Error(QTI_NAME + ' is not loaded');
-if (qti.size !== QTI_SIZE) {
-  throw new Error('Unexpected QTI module size 0x' + qti.size.toString(16) +
-    '; expected 0x' + QTI_SIZE.toString(16));
-}
-console.log('[LHDC-ZERO-LIMIT-TEST] START pid=' + Process.id +
-  ' QTI base=' + qti.base + ' size=0x' + qti.size.toString(16));
-
-// Validate every instruction before writing anything.
-for (const p of PATCHES) {
-  const actual = readBytes(qti.base.add(p.off), 4);
-  const expected = bytesFromHex(p.old);
-  if (!equalBytes(actual, expected)) {
-    throw new Error('Guard mismatch at +0x' + p.off.toString(16) +
-      ' (' + p.name + '): expected [' + p.old + '], got [' + toHex(actual) +
-      ']. No code was changed.');
+function installEncoderHooks() {
+  const enc = Process.findModuleByName(ENC_NAME);
+  if (enc === null) {
+    console.log('[LHDC-ZERO-LIMIT-TEST] ENCODER_NOT_LOADED; start LHDC playback before running the test.');
+    return;
   }
-}
 
-// Prepare one contiguous code block and apply all eight instruction edits
-// in a single patchCode operation after all guards have passed.
-const patchAddress = qti.base.add(RANGE_START);
-const block = readBytes(patchAddress, RANGE_SIZE);
-for (const p of PATCHES) {
-  const replacement = bytesFromHex(p.neu);
-  const at = p.off - RANGE_START;
-  for (let i = 0; i < replacement.length; i++) block[at + i] = replacement[i];
-}
-Memory.patchCode(patchAddress, RANGE_SIZE, code => {
-  code.writeByteArray(new Uint8Array(block));
-});
-
-// Verify every patched instruction in the live process.
-for (const p of PATCHES) {
-  const actual = readBytes(qti.base.add(p.off), 4);
-  const expected = bytesFromHex(p.neu);
-  if (!equalBytes(actual, expected)) {
-    throw new Error('Post-patch verification failed at +0x' + p.off.toString(16) +
-      ': expected [' + p.neu + '], got [' + toHex(actual) + ']');
-  }
-  console.log('[LHDC-ZERO-LIMIT-TEST] PATCHED +' +
-    '0x' + p.off.toString(16) + ' ' + p.name + ' = ' + toHex(actual));
-}
-console.log('[LHDC-ZERO-LIMIT-TEST] ALL_PATCHES_VERIFIED');
-console.log('[LHDC-ZERO-LIMIT-TEST] P7 max=0 now means no upper cap (1000); min=0 means no lower floor (64).');
-console.log('[LHDC-ZERO-LIMIT-TEST] Change the codec row once (Auto -> 900) while audio is playing.');
-console.log('[LHDC-ZERO-LIMIT-TEST] Runtime-only: restart com.android.bluetooth or reboot to restore original code.');
-
-// Observe the resulting native encoder settings.
-const enc = Process.findModuleByName(ENC_NAME);
-if (enc === null) {
-  console.log('[LHDC-ZERO-LIMIT-TEST] Encoder module not loaded; patch still applied, but no setter hooks installed.');
-} else {
   function hookSetter(name, label) {
     const address = enc.findExportByName(name);
     if (address === null) {
@@ -106,16 +61,109 @@ if (enc === null) {
       onEnter(args) {
         this.handle = args[0];
         this.index = args[1].toInt32();
-        console.log('[LHDC-ZERO-LIMIT-TEST] ' + label + ' ENTER index=' +
-          this.index + ' handle=' + this.handle);
+        console.log('[LHDC-ZERO-LIMIT-TEST] ' + label +
+          ' ENTER index=' + this.index + ' handle=' + this.handle);
       },
       onLeave(retval) {
-        console.log('[LHDC-ZERO-LIMIT-TEST] ' + label + ' LEAVE status=' + retval.toInt32());
+        console.log('[LHDC-ZERO-LIMIT-TEST] ' + label +
+          ' LEAVE status=' + retval.toInt32());
       }
     });
     console.log('[LHDC-ZERO-LIMIT-TEST] HOOKED ' + name);
   }
+
   hookSetter('lhdcv5BT_set_max_bitrate', 'SET_MAX');
   hookSetter('lhdcv5BT_set_min_bitrate', 'SET_MIN');
   hookSetter('lhdcv5BT_set_bitrate', 'SET_TARGET');
+}
+
+function main() {
+  if (Process.arch !== 'arm64') {
+    throw new Error('Expected arm64 process; refusing to patch. arch=' + Process.arch);
+  }
+
+  const qti = Process.findModuleByName(QTI_NAME);
+  if (qti === null) throw new Error(QTI_NAME + ' is not loaded');
+  if (qti.size !== QTI_SIZE) {
+    throw new Error('Unexpected QTI module size 0x' + qti.size.toString(16) +
+      '; expected 0x' + QTI_SIZE.toString(16));
+  }
+
+  console.log('[LHDC-ZERO-LIMIT-TEST] START pid=' + Process.id +
+    ' QTI base=' + qti.base + ' size=0x' + qti.size.toString(16));
+  console.log('[LHDC-ZERO-LIMIT-TEST] PRECHECK_BEGIN patches=' + PATCHES.length);
+
+  // Validate all eight instructions before writing anything.
+  let alreadyPatched = 0;
+  for (const p of PATCHES) {
+    const actual = readBytes(qti.base.add(p.off), 4);
+    const oldBytes = bytesFromHex(p.old);
+    const newBytes = bytesFromHex(p.neu);
+
+    if (equalBytes(actual, newBytes)) {
+      alreadyPatched++;
+      console.log('[LHDC-ZERO-LIMIT-TEST] PRECHECK_ALREADY_PATCHED +0x' +
+        p.off.toString(16) + ' ' + p.name);
+    } else if (equalBytes(actual, oldBytes)) {
+      console.log('[LHDC-ZERO-LIMIT-TEST] PRECHECK_OK +0x' +
+        p.off.toString(16) + ' ' + p.name + ' bytes=' + toHex(actual));
+    } else {
+      throw new Error('Guard mismatch at +0x' + p.off.toString(16) +
+        ' (' + p.name + '): expected old [' + p.old + '] or new [' + p.neu +
+        '], got [' + toHex(actual) + ']. No code was changed.');
+    }
+  }
+
+  if (alreadyPatched !== 0 && alreadyPatched !== PATCHES.length) {
+    throw new Error('Mixed old/new instruction state (' + alreadyPatched +
+      '/' + PATCHES.length + '). Refusing to continue.');
+  }
+
+  if (alreadyPatched === PATCHES.length) {
+    console.log('[LHDC-ZERO-LIMIT-TEST] PATCH_ALREADY_PRESENT');
+  } else {
+    console.log('[LHDC-ZERO-LIMIT-TEST] PRECHECK_PASSED; preparing in-memory patch.');
+    const patchAddress = qti.base.add(RANGE_START);
+    const block = readBytes(patchAddress, RANGE_SIZE);
+
+    for (const p of PATCHES) {
+      const replacement = bytesFromHex(p.neu);
+      const at = p.off - RANGE_START;
+      for (let i = 0; i < replacement.length; i++) block[at + i] = replacement[i];
+    }
+
+    console.log('[LHDC-ZERO-LIMIT-TEST] PATCH_WRITE_BEGIN size=0x' +
+      RANGE_SIZE.toString(16));
+    Memory.patchCode(patchAddress, RANGE_SIZE, code => {
+      code.writeByteArray(Uint8Array.from(block));
+    });
+    console.log('[LHDC-ZERO-LIMIT-TEST] PATCH_WRITE_RETURNED');
+  }
+
+  // Verify each instruction in the live process.
+  for (const p of PATCHES) {
+    const actual = readBytes(qti.base.add(p.off), 4);
+    const expected = bytesFromHex(p.neu);
+    if (!equalBytes(actual, expected)) {
+      throw new Error('Post-patch verification failed at +0x' +
+        p.off.toString(16) + ': expected [' + p.neu +
+        '], got [' + toHex(actual) + ']');
+    }
+    console.log('[LHDC-ZERO-LIMIT-TEST] PATCHED +0x' +
+      p.off.toString(16) + ' ' + p.name + ' = ' + toHex(actual));
+  }
+
+  console.log('[LHDC-ZERO-LIMIT-TEST] ALL_PATCHES_VERIFIED');
+  console.log('[LHDC-ZERO-LIMIT-TEST] Semantics: P7 max=0 -> no upper cap (1000); min=0 -> no lower floor (64).');
+  console.log('[LHDC-ZERO-LIMIT-TEST] Now switch Auto -> 900 once while LHDC audio is playing.');
+  console.log('[LHDC-ZERO-LIMIT-TEST] Runtime-only: restart com.android.bluetooth or reboot to restore original code.');
+
+  installEncoderHooks();
+}
+
+try {
+  main();
+} catch (e) {
+  console.log('[LHDC-ZERO-LIMIT-TEST] ERROR ' + e +
+    (e.stack ? '\n' + e.stack : ''));
 }
