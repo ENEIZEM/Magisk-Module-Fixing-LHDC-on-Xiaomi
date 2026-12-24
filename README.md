@@ -59,7 +59,7 @@ In LHDC V5 peer capabilities, zero P7 fields mean that no upper or lower bitrate
 
 A temporary Frida runtime test changed eight ARM64 instructions in the already-loaded libbluetooth_qti.so. After selecting 900, the native setters received max=7, min=0 and target=7; the active codec configuration became 0x8007, and QTI state reported HIGH_900 / 900000.
 
-**Important:** this native patch is currently validated as a separate Frida in-memory experiment and is not yet included in the LSPosed APK. Integrating it into the APK requires a native/JNI helper with strict build, SHA-256, instruction-byte and QTI-library-load timing checks. The current APK corrects Java mapping and contains diagnostic hooks, but does not perform the native memory patch itself.
+**Native integration status:** the `0.4.0-native` LSPosed APK now includes an ARM64 native helper. It uses the LSPosed Native Hook API and applies the eight-instruction QTI correction only after checking the library file size, an accepted full SHA-256, the mapped ELF span and every original instruction word. CI unit tests and APK packaging completed successfully. The new helper has not yet been exercised on the phone; its runtime activation and the resulting media-stream throughput remain unverified. The patch changes only the current Bluetooth process memory and disappears when that process restarts.
 
 Full LHDC V5 operation still requires the base system integration provided by the Magisk component. LSPosed does not replace the feature flag, whitelist or QTI audio-policy routing.
 
